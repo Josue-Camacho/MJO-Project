@@ -1,7 +1,7 @@
 extends Node2D
 ## Runs the game: object spawning, score, best score and restart.
 
-const FALLING_OBJECT := preload("res://scenes/falling_object.tscn")
+const FALLING_OBJECT := preload("res://examples/star_catcher/falling_object.tscn")
 const ROCK_CHANCE := 0.45
 const START_INTERVAL := 0.8
 const MIN_INTERVAL := 0.3
@@ -12,7 +12,7 @@ var score := 0
 var best := 0
 
 @onready var objects: Node2D = $Objects
-@onready var player: Player = $Player
+@onready var player: StarCatcherPlayer = $Player
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var score_label: Label = $HUD/ScoreLabel
 @onready var game_over_panel: Control = $HUD/GameOver
@@ -40,8 +40,8 @@ func start_game() -> void:
 	spawn_timer.start(START_INTERVAL)
 
 
-func spawn(kind: FallingObject.Kind, at: Vector2) -> FallingObject:
-	var object: FallingObject = FALLING_OBJECT.instantiate()
+func spawn(kind: StarCatcherObject.Kind, at: Vector2) -> StarCatcherObject:
+	var object: StarCatcherObject = FALLING_OBJECT.instantiate()
 	object.kind = kind
 	object.position = at
 	object.speed = minf(350.0 + score * 12.0, 900.0)
@@ -50,18 +50,18 @@ func spawn(kind: FallingObject.Kind, at: Vector2) -> FallingObject:
 
 
 func _on_spawn_timer_timeout() -> void:
-	var kind := FallingObject.Kind.ROCK if randf() < ROCK_CHANCE else FallingObject.Kind.STAR
+	var kind := StarCatcherObject.Kind.ROCK if randf() < ROCK_CHANCE else StarCatcherObject.Kind.STAR
 	spawn(kind, Vector2(randf_range(60.0, get_viewport_rect().size.x - 60.0), -60.0))
 	# The game speeds up as the score rises.
 	spawn_timer.wait_time = maxf(START_INTERVAL - score * 0.015, MIN_INTERVAL)
 
 
 func _on_player_hit(area: Area2D) -> void:
-	var object := area as FallingObject
+	var object := area as StarCatcherObject
 	if not playing or object == null or object.is_queued_for_deletion():
 		return
 	object.queue_free()
-	if object.kind == FallingObject.Kind.STAR:
+	if object.kind == StarCatcherObject.Kind.STAR:
 		score += 1
 		_update_score()
 	else:

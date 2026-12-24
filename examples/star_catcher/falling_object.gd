@@ -1,4 +1,4 @@
-class_name FallingObject
+class_name StarCatcherObject
 extends Area2D
 ## Falling object: a star (adds a point) or a rock (ends the game).
 

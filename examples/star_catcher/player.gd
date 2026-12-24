@@ -1,4 +1,4 @@
-class_name Player
+class_name StarCatcherPlayer
 extends Area2D
 ## Player ship: follows the finger (or mouse) and also the arrow keys.
 

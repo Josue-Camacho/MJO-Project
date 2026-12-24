@@ -1,5 +1,5 @@
 extends SceneTree
-## Automated test: godot --headless --path . --script res://tests/test_game.gd
+## Automated test: godot --headless --path . --script res://examples/star_catcher/test_star_catcher.gd
 
 const TEST_SAVE := "user://test_record.cfg"
 
@@ -23,7 +23,7 @@ func _wait_frames(count: int) -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(TEST_SAVE)
-	var game = load("res://scenes/main.tscn").instantiate()
+	var game = load("res://examples/star_catcher/main.tscn").instantiate()
 	game.save_path = TEST_SAVE
 	root.add_child(game)
 	await _wait_frames(2)
