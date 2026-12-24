@@ -1,0 +1,11 @@
+# Godot
+.godot/
+/android/
+
+# Compilaciones y claves de firma
+/build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
