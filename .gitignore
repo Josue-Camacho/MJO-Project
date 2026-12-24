@@ -2,7 +2,7 @@
 .godot/
 /android/
 
-# Compilaciones y claves de firma
+# Builds and signing keys
 /build/
 *.apk
 *.aab

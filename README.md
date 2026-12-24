@@ -1,74 +1,74 @@
-# Juego para Android con Godot
+# MJO Project
 
-Repositorio del equipo para crear un juego propio para Android.
-El nombre y la idea del juego están por definir.
+Team repository for building our own Android game.
+The idea for the game is still to be defined.
 
-Por ahora contiene **Atrapa Estrellas**, un juego de prueba que sirve para
-comprobar que todo funciona y como ejemplo de código. No es el juego final.
+For now it contains **Star Catcher**, a test game used to check that everything
+works and as sample code. It is not the final game.
 
-## Programa que usamos
+## Tools
 
-- **[Godot](https://godotengine.org) 4.8**, edición estándar. Todo el equipo debe usar la misma versión.
-- **GDScript** como lenguaje.
-- **Git y GitHub** para compartir el trabajo.
+- **[Godot](https://godotengine.org) 4.8**, standard edition. The whole team must use the same version.
+- **GDScript** as the programming language.
+- **Git and GitHub** to share the work.
 
-En Linux se puede instalar con Flatpak:
+On Linux, Godot can be installed with Flatpak:
 
 ```
 flatpak install flathub org.godotengine.Godot
 ```
 
-En Windows y macOS se descarga desde la [página oficial](https://godotengine.org/download).
+On Windows and macOS, download it from the [official site](https://godotengine.org/download).
 
-## Cómo abrir el proyecto
+## Opening the project
 
-1. Clona el repositorio y entra en la rama `develop`:
+1. Clone the repository and switch to the `develop` branch:
    ```
-   git clone https://github.com/Josue-Camacho/juego-android-godot.git
-   cd juego-android-godot
+   git clone https://github.com/Josue-Camacho/MJO-Project.git
+   cd MJO-Project
    git switch develop
    ```
-2. Abre Godot, pulsa *Importar* y elige el archivo `project.godot`.
-3. Pulsa F5 para jugar.
+2. Open Godot, click *Import* and choose the `project.godot` file.
+3. Press F5 to play.
 
-## Juego de prueba: Atrapa Estrellas
+## Test game: Star Catcher
 
-Juego 2D vertical, ya implementado. Mueves una nave, atrapas estrellas y esquivas rocas.
+A vertical 2D game, already implemented. Move a ship, catch stars and dodge rocks.
 
-- Cada estrella suma un punto y chocar con una roca termina la partida.
-- La velocidad aumenta con la puntuación.
-- Guarda el récord y permite volver a jugar.
+- Each star adds one point, and hitting a rock ends the game.
+- The speed increases with the score.
+- It saves the best score and lets you play again.
 
-**Controles:** en el móvil, toca o arrastra el dedo. En PC, haz clic y arrastra, o usa las flechas izquierda y derecha.
+**Controls:** on a phone, tap or drag your finger. On a PC, click and drag, or use the left and right arrow keys.
 
-**Pendiente:** configurar la exportación a Android y probarlo en un teléfono.
+**To do:** set up the Android export and test it on a phone.
 
-### Estructura
+### Structure
 
-- `scenes/`: escenas (partida, nave y objetos que caen)
-- `scripts/`: código del juego
-- `tests/`: prueba automática
+- `scenes/`: scenes (game, ship and falling objects)
+- `scripts/`: game code
+- `tests/`: automated test
 
-### Prueba automática
+### Automated test
 
-Con Godot disponible como `godot` en la terminal:
+With Godot available as `godot` in the terminal:
 
 ```
 godot --headless --path . --import
 godot --headless --path . --script res://tests/test_game.gd
 ```
 
-Con Flatpak, sustituye `godot` por `flatpak run org.godotengine.Godot`.
+With Flatpak, replace `godot` with `flatpak run org.godotengine.Godot`.
 
-## Cómo trabajamos
+## Workflow
 
-- `main`: versión estable.
-- `develop`: donde se une el trabajo del equipo.
-- Cada tarea va en su propia rama, creada desde `develop`:
+- `main`: stable versions.
+- `develop`: where the team's work comes together.
+- Run `git pull` before you start, and keep commits small.
+- For larger tasks, create a branch from `develop` and open a pull request back into it:
   ```
   git switch develop
   git pull
-  git switch -c feature/nombre-de-la-tarea
+  git switch -c feature/task-name
   ```
-- Al terminar, abre un pull request hacia `develop`.
-- Eviten editar la misma escena (`.tscn`) a la vez, porque esos conflictos son difíciles de resolver.
+- Avoid editing the same scene (`.tscn`) at the same time, because those conflicts are hard to resolve.

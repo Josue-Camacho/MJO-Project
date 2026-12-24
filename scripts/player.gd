@@ -1,6 +1,6 @@
 class_name Player
 extends Area2D
-## Nave del jugador: sigue el dedo (o el ratón) y también las flechas del teclado.
+## Player ship: follows the finger (or mouse) and also the arrow keys.
 
 const SPEED := 1400.0
 const KEY_SPEED := 700.0
@@ -14,7 +14,7 @@ func _ready() -> void:
 	target_x = position.x
 
 
-# Godot convierte los toques en eventos de ratón, así que esto sirve para ambos.
+# Godot turns touches into mouse events, so this handles both.
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return

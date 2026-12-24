@@ -1,5 +1,5 @@
 extends Node2D
-## Controla la partida: aparición de objetos, puntuación, récord y reinicio.
+## Runs the game: object spawning, score, best score and restart.
 
 const FALLING_OBJECT := preload("res://scenes/falling_object.tscn")
 const ROCK_CHANCE := 0.45
@@ -52,7 +52,7 @@ func spawn(kind: FallingObject.Kind, at: Vector2) -> FallingObject:
 func _on_spawn_timer_timeout() -> void:
 	var kind := FallingObject.Kind.ROCK if randf() < ROCK_CHANCE else FallingObject.Kind.STAR
 	spawn(kind, Vector2(randf_range(60.0, get_viewport_rect().size.x - 60.0), -60.0))
-	# La partida se acelera a medida que sube la puntuación.
+	# The game speeds up as the score rises.
 	spawn_timer.wait_time = maxf(START_INTERVAL - score * 0.015, MIN_INTERVAL)
 
 
@@ -77,9 +77,9 @@ func _end_game() -> void:
 		var config := ConfigFile.new()
 		config.set_value("game", "best", best)
 		config.save(save_path)
-	result_label.text = "Fin del juego\nPuntos: %d\nRécord: %d" % [score, best]
+	result_label.text = "Game over\nScore: %d\nBest: %d" % [score, best]
 	game_over_panel.show()
 
 
 func _update_score() -> void:
-	score_label.text = "Puntos: %d" % score
+	score_label.text = "Score: %d" % score

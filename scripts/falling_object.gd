@@ -1,6 +1,6 @@
 class_name FallingObject
 extends Area2D
-## Objeto que cae: una estrella (suma puntos) o una roca (termina la partida).
+## Falling object: a star (adds a point) or a rock (ends the game).
 
 enum Kind { STAR, ROCK }
 
