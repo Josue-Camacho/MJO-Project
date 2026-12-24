@@ -1,6 +1,6 @@
-# Juego para Android con Godot
+# MJO Project
 
-Proyecto en desarrollo con [Godot](https://godotengine.org) 4.8.
+Android game in development, made with [Godot](https://godotengine.org) 4.8.
 
-Esta rama solo tendrá versiones estables. El trabajo actual está en la rama
-[`develop`](https://github.com/Josue-Camacho/juego-android-godot/tree/develop).
+This branch will only hold stable versions. Current work is on the
+[`develop`](https://github.com/Josue-Camacho/MJO-Project/tree/develop) branch.
