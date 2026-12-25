@@ -122,17 +122,33 @@ func _draw() -> void:
 
 
 func _draw_star(outer_r: float, inner_r: float, fill: Color, core: Color, glow: Color) -> void:
-	draw_circle(Vector2.ZERO, outer_r * 0.92, glow)
+	draw_circle(Vector2.ZERO, outer_r * 0.96, glow)
 	var points := PackedVector2Array()
+	var back_pts := PackedVector2Array()
 	for i in 10:
 		var r := outer_r if i % 2 == 0 else inner_r
-		points.append(Vector2.UP.rotated(i * TAU / 10.0) * r)
-	draw_colored_polygon(points, fill)
+		var pt := Vector2.UP.rotated(i * TAU / 10.0) * r
+		points.append(pt)
+		back_pts.append(pt + Vector2(3.0, 5.0))
+	# 2.5D extruded underside
+	draw_colored_polygon(back_pts, fill.darkened(0.45))
+
+	# 2.5D faceted bevels meeting at a raised 3D apex
+	var apex := Vector2(-1.8, -2.2)
+	var lit := fill.lightened(0.24)
+	var shade := fill.darkened(0.20)
+	for i in 10:
+		var p1 := points[i]
+		var p2 := points[(i + 1) % 10]
+		var facet_col := lit if i % 2 == 0 else shade
+		draw_colored_polygon(PackedVector2Array([apex, p1, p2]), facet_col)
+
 	var inner_pts := PackedVector2Array()
 	for i in 10:
-		var r := (outer_r * 0.56) if i % 2 == 0 else (inner_r * 0.52)
-		inner_pts.append(Vector2.UP.rotated(i * TAU / 10.0) * r)
+		var r := (outer_r * 0.50) if i % 2 == 0 else (inner_r * 0.46)
+		inner_pts.append(apex + Vector2.UP.rotated(i * TAU / 10.0) * r)
 	draw_colored_polygon(inner_pts, core)
+	draw_circle(apex + Vector2(-2.5, -2.5), outer_r * 0.14, Color(1.0, 1.0, 1.0, 0.85))
 
 
 func _draw_rock() -> void:
@@ -140,36 +156,65 @@ func _draw_rock() -> void:
 	if count == 0:
 		count = 8
 	var points := PackedVector2Array()
+	var back_pts := PackedVector2Array()
+	var depth_off := Vector2(5.5, 7.5) * rock_scale
 	for i in count:
 		var r := (_rock_radii[i] if i < _rock_radii.size() else (39.0 if i % 2 == 0 else 31.0)) * rock_scale
-		points.append(Vector2.UP.rotated(i * TAU / float(count)) * r)
-	# Subtle danger rim
+		var pt := Vector2.UP.rotated(i * TAU / float(count)) * r
+		points.append(pt)
+		back_pts.append(pt + depth_off)
+
+	# 2.5D extruded rock thickness
+	draw_colored_polygon(back_pts, Color("3e211e"))
+	draw_colored_polygon(points, Color("8a524b"))
+
+	# 2.5D directional faceted shading from a raised off-center ridge
+	var ridge := Vector2(-4.0, -4.0) * rock_scale
+	for i in count:
+		var p1 := points[i]
+		var p2 := points[(i + 1) % count]
+		var mid := (p1 + p2) * 0.5
+		var light_dot := mid.normalized().dot(Vector2(-0.65, -0.75))
+		var facet_col := Color("8a524b")
+		if light_dot > 0.25:
+			facet_col = Color("c58b80")
+		elif light_dot > -0.15:
+			facet_col = Color("9f645c")
+		else:
+			facet_col = Color("5f3430")
+		draw_colored_polygon(PackedVector2Array([ridge, p1, p2]), facet_col)
+
 	var closed := points.duplicate()
 	closed.append(points[0])
-	draw_colored_polygon(points, Color("9d625a"))
-	# Highlight facet
-	draw_colored_polygon(
-		PackedVector2Array([points[0], points[1], points[2], Vector2(-4, -2) * rock_scale]),
-		Color("bd7f75")
-	)
-	# Dark shadow facet
-	draw_colored_polygon(
-		PackedVector2Array([points[4], points[5], points[6], Vector2(4, 6) * rock_scale]),
-		Color("6f403b")
-	)
-	draw_polyline(closed, Color("5a322d"), 2.5, true)
-	# Craters
-	draw_circle(Vector2(-10, -8) * rock_scale, 8.0 * rock_scale, Color("6e3f3a"))
-	draw_circle(Vector2(-11, -9) * rock_scale, 4.5 * rock_scale, Color("562f2b"))
-	draw_circle(Vector2(11, 10) * rock_scale, 6.2 * rock_scale, Color("6e3f3a"))
-	draw_circle(Vector2(6, -13) * rock_scale, 3.8 * rock_scale, Color("5e3531"))
+	draw_polyline(closed, Color("4b2723"), 2.4 * rock_scale, true)
+	draw_line(points[0], points[1], Color("eab4a8"), 2.0 * rock_scale, true)
+
+	# Glowing mineral fissure
+	draw_line(Vector2(-12, 2) * rock_scale, Vector2(4, -5) * rock_scale, Color(1.0, 0.45, 0.24, 0.55), 2.2 * rock_scale, true)
+
+	# 3D-shaded craters (lit lower-right rim + deep upper-left shadow)
+	for crater in [
+		{"pos": Vector2(-10, -8), "r": 8.0},
+		{"pos": Vector2(11, 10), "r": 6.2},
+		{"pos": Vector2(6, -13), "r": 4.2},
+	]:
+		var cp: Vector2 = crater["pos"] * rock_scale
+		var cr: float = float(crater["r"]) * rock_scale
+		draw_circle(cp + Vector2(1.2, 1.4) * rock_scale, cr, Color("b47a70"))
+		draw_circle(cp, cr * 0.88, Color("562f2b"))
+		draw_circle(cp + Vector2(-1.2, -1.2) * rock_scale, cr * 0.55, Color("3b1e1b"))
 
 
 func _draw_badge(bg: Color, rim: Color) -> void:
 	var pulse := 1.0 + sin(_time * 6.5) * 0.08
+	draw_circle(Vector2(0, 4.0), 34.0 * pulse, Color(0.0, 0.0, 0.0, 0.28))
 	draw_circle(Vector2.ZERO, 34.0 * pulse, Color(rim.r, rim.g, rim.b, 0.22))
-	draw_circle(Vector2.ZERO, 29.0, Color(bg.r, bg.g, bg.b, 0.92))
+	# 2.5D extruded coin/orb base
+	draw_circle(Vector2(0, 5.0), 29.0, bg.darkened(0.45))
+	draw_circle(Vector2.ZERO, 29.0, Color(bg.r, bg.g, bg.b, 0.96))
+	draw_circle(Vector2(-5.0, -6.0), 19.0, Color(rim.r, rim.g, rim.b, 0.22))
 	draw_arc(Vector2.ZERO, 29.0, 0.0, TAU, 28, rim, 3.2, true)
+	draw_arc(Vector2.ZERO, 23.0, -PI * 0.85, -PI * 0.20, 14, Color(1.0, 1.0, 1.0, 0.55), 2.4, true)
 
 
 func _draw_shield_icon() -> void:

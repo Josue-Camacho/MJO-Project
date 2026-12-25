@@ -265,17 +265,17 @@ func _draw() -> void:
 		else:
 			draw_circle(p["pos"], rad, c)
 
-	var font := ThemeDB.fallback_font
+	var font := StarCatcherUIStyle.get_heading_font()
 	for txt in _texts:
 		var ratio := float(txt["life"]) / float(txt["max_life"])
 		var alpha := 1.0 if ratio < 0.55 else 1.0 - (ratio - 0.55) / 0.45
 		var c: Color = txt["color"]
 		c.a = alpha
-		var shadow := Color(0.0, 0.0, 0.0, alpha * 0.72)
+		var outline := Color(0.03, 0.04, 0.08, alpha * 0.90)
 		var size := int(txt["font_size"])
 		var text_str := str(txt["text"])
 		var pos: Vector2 = txt["pos"]
 		var str_w := font.get_string_size(text_str, HORIZONTAL_ALIGNMENT_CENTER, -1, size).x
 		var draw_pos := pos - Vector2(str_w * 0.5, 0.0)
-		draw_string(font, draw_pos + Vector2(2, 2), text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, size, shadow)
+		draw_string_outline(font, draw_pos, text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, outline)
 		draw_string(font, draw_pos, text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)

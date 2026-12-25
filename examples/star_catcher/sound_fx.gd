@@ -55,6 +55,10 @@ func _build_streams() -> void:
 	_streams["buy"] = _make_arpeggio([587.33, 880.0, 1174.66, 1760.0], 0.065, 0.35)
 	_streams["error"] = _make_sweep(260.0, 150.0, 0.14, 0.28, "triangle")
 	_streams["explosion_8bit"] = _make_explosion_8bit(0.68, 0.52)
+	_streams["laser"] = _make_sweep(980.0, 320.0, 0.085, 0.16, "triangle")
+	_streams["super_laser"] = _make_sweep(1320.0, 260.0, 0.18, 0.28, "saw_noise")
+	_streams["boss_warning"] = _make_arpeggio([220.0, 185.0, 220.0, 185.0], 0.11, 0.34)
+	_streams["victory"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 0.36)
 
 
 func _finish_wav(samples: PackedFloat32Array) -> AudioStreamWAV:

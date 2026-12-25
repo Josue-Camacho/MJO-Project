@@ -14,6 +14,8 @@ script = ExtResource("3")
 
 [node name="Objects" type="Node2D" parent="."]
 
+[node name="Lasers" type="Node2D" parent="."]
+
 [node name="Player" parent="." instance=ExtResource("2")]
 position = Vector2(360, 1085)
 
@@ -66,7 +68,7 @@ theme_override_constants/separation = 4
 
 [node name="ScoreLabel" type="Label" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/LeftBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 24
 text = "PUNTOS: 0"
 
 [node name="HudCoinsRow" type="HBoxContainer" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/LeftBox"]
@@ -88,14 +90,14 @@ alignment = 1
 
 [node name="LevelLabel" type="Label" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/CenterBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 text = "NIVEL 1"
 horizontal_alignment = 1
 
 [node name="ComboLabel" type="Label" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/CenterBox"]
 visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "COMBO x2"
 horizontal_alignment = 1
 
@@ -107,7 +109,7 @@ theme_override_constants/separation = 6
 
 [node name="BestLabel" type="Label" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/RightBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 text = "RÉCORD: 0"
 horizontal_alignment = 2
 
@@ -117,17 +119,17 @@ theme_override_constants/separation = 8
 alignment = 2
 
 [node name="SoundButton" type="Button" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/RightBox/ButtonsRow"]
-custom_minimum_size = Vector2(72, 42)
+custom_minimum_size = Vector2(78, 42)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "SFX"
 
 [node name="PauseButton" type="Button" parent="HUD/GameHUD/TopBar/BarVBox/TopRow/RightBox/ButtonsRow"]
-custom_minimum_size = Vector2(64, 42)
+custom_minimum_size = Vector2(68, 42)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "II"
 
 [node name="LevelProgress" type="ProgressBar" parent="HUD/GameHUD/TopBar/BarVBox"]
@@ -203,6 +205,46 @@ layout_mode = 2
 mouse_filter = 2
 max_value = 5.0
 
+[node name="BossPanel" type="PanelContainer" parent="HUD/GameHUD"]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 48.0
+offset_top = 156.0
+offset_right = -48.0
+offset_bottom = 224.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/GameHUD/BossPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderRow" type="HBoxContainer" parent="HUD/GameHUD/BossPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BossNameLabel" type="Label" parent="HUD/GameHUD/BossPanel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "TITÁN ASTEROIDE"
+
+[node name="BossHpLabel" type="Label" parent="HUD/GameHUD/BossPanel/VBox/HeaderRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "22 / 22"
+horizontal_alignment = 2
+
+[node name="BossHpBar" type="ProgressBar" parent="HUD/GameHUD/BossPanel/VBox"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+max_value = 22.0
+value = 22.0
+
 [node name="MenuOverlay" type="Control" parent="HUD"]
 layout_mode = 3
 anchors_preset = 15
@@ -233,13 +275,13 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -202.0
+offset_left = -216.0
 offset_top = 28.0
 offset_right = -24.0
 offset_bottom = 84.0
 grow_horizontal = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 17
 text = "SONIDO: SÍ"
 
 [node name="CenterVBox" type="VBoxContainer" parent="HUD/MenuOverlay"]
@@ -260,7 +302,7 @@ theme_override_constants/separation = 10
 
 [node name="TitleLabel" type="Label" parent="HUD/MenuOverlay/CenterVBox/TitleBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 66
+theme_override_font_sizes/font_size = 54
 text = "STAR CATCHER"
 horizontal_alignment = 1
 
@@ -298,7 +340,7 @@ horizontal_alignment = 1
 [node name="StartButton" type="Button" parent="HUD/MenuOverlay/CenterVBox"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
-theme_override_font_sizes/font_size = 48
+theme_override_font_sizes/font_size = 44
 text = "JUGAR"
 
 [node name="ShopRow" type="CenterContainer" parent="HUD/MenuOverlay/CenterVBox"]
@@ -331,6 +373,234 @@ grow_vertical = 0
 focus_mode = 0
 theme_override_font_sizes/font_size = 38
 text = "?"
+
+[node name="ModeOverlay" type="ColorRect" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.05, 0.14, 0.78)
+
+[node name="ModeCard" type="PanelContainer" parent="HUD/ModeOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -290.0
+offset_top = -270.0
+offset_right = 290.0
+offset_bottom = 270.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/ModeOverlay/ModeCard"]
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="ModeTitle" type="Label" parent="HUD/ModeOverlay/ModeCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+text = "ELEGIR MODO"
+horizontal_alignment = 1
+
+[node name="StoryModeButton" type="Button" parent="HUD/ModeOverlay/ModeCard/VBox"]
+custom_minimum_size = Vector2(0, 92)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 28
+text = "MODO HISTORIA"
+
+[node name="StoryModeSub" type="Label" parent="HUD/ModeOverlay/ModeCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Galaxia 1 / 4  •  Jefes finales"
+horizontal_alignment = 1
+
+[node name="InfiniteModeButton" type="Button" parent="HUD/ModeOverlay/ModeCard/VBox"]
+custom_minimum_size = Vector2(0, 92)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 28
+text = "MODO INFINITO"
+
+[node name="InfiniteModeSub" type="Label" parent="HUD/ModeOverlay/ModeCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Récord: 0"
+horizontal_alignment = 1
+
+[node name="ModeBackButton" type="Button" parent="HUD/ModeOverlay/ModeCard/VBox"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 22
+text = "VOLVER"
+
+[node name="GalaxyOverlay" type="ColorRect" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.05, 0.14, 0.82)
+
+[node name="GalaxyCard" type="PanelContainer" parent="HUD/GalaxyOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -318.0
+offset_top = -390.0
+offset_right = 318.0
+offset_bottom = 390.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/GalaxyOverlay/GalaxyCard"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="GalaxyRoman" type="Label" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "GALAXIA I"
+horizontal_alignment = 1
+
+[node name="GalaxyName" type="Label" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "NEBULOSA SOLARA"
+horizontal_alignment = 1
+
+[node name="SelectorRow" type="HBoxContainer" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="BriefingBox" type="PanelContainer" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PortraitHolder" type="CenterContainer" parent="HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row"]
+custom_minimum_size = Vector2(124, 124)
+layout_mode = 2
+
+[node name="DialogVBox" type="VBoxContainer" parent="HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="PilotName" type="Label" parent="HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row/DialogVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "COMANDANTE NOVA"
+
+[node name="BriefingText" type="Label" parent="HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row/DialogVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "¡Listos para despegar!"
+autowrap_mode = 3
+
+[node name="GalaxyMeta" type="Label" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Jefe: TITÁN ASTEROIDE • +5 monedas"
+horizontal_alignment = 1
+
+[node name="LaunchButton" type="Button" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 32
+text = "DESPEGAR"
+
+[node name="GalaxyBackButton" type="Button" parent="HUD/GalaxyOverlay/GalaxyCard/VBox"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 22
+text = "VOLVER"
+
+[node name="VictoryOverlay" type="ColorRect" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.05, 0.14, 0.80)
+
+[node name="VictoryCard" type="PanelContainer" parent="HUD/VictoryOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -305.0
+offset_top = -360.0
+offset_right = 305.0
+offset_bottom = 360.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/VictoryOverlay/VictoryCard"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="VictoryTitle" type="Label" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "¡GALAXIA LIBERADA!"
+horizontal_alignment = 1
+
+[node name="PortraitHolder" type="CenterContainer" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+custom_minimum_size = Vector2(132, 132)
+layout_mode = 2
+
+[node name="VictoryMessage" type="Label" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "¡Excelente vuelo!"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="VictoryStats" type="Label" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Jefe derrotado • +5 monedas"
+horizontal_alignment = 1
+
+[node name="NextGalaxyButton" type="Button" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+custom_minimum_size = Vector2(0, 86)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 26
+text = "SIGUIENTE GALAXIA"
+
+[node name="VictoryMenuButton" type="Button" parent="HUD/VictoryOverlay/VictoryCard/VBox"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 22
+text = "MENÚ PRINCIPAL"
 
 [node name="GuideOverlay" type="ColorRect" parent="HUD"]
 visible = false
@@ -542,7 +812,7 @@ alignment = 1
 
 [node name="GameOverTitle" type="Label" parent="HUD/GameOverOverlay/GameOverCard/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 46
+theme_override_font_sizes/font_size = 40
 text = "¡FIN DEL JUEGO!"
 horizontal_alignment = 1
 
@@ -643,7 +913,7 @@ horizontal_alignment = 2
 [node name="RestartButton" type="Button" parent="HUD/GameOverOverlay/GameOverCard/VBox"]
 custom_minimum_size = Vector2(0, 92)
 layout_mode = 2
-theme_override_font_sizes/font_size = 38
+theme_override_font_sizes/font_size = 32
 text = "JUGAR DE NUEVO"
 
 [node name="GameOverMenuButton" type="Button" parent="HUD/GameOverOverlay/GameOverCard/VBox"]

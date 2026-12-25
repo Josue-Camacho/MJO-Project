@@ -14,6 +14,8 @@ var has_shield := false
 var magnet_active := false
 var invulnerable_time := 0.0
 var skin_id := "classic"
+var play_min_x := MARGIN
+var play_max_x := 666.0
 
 var _time := 0.0
 var _vel_x := 0.0
@@ -40,6 +42,8 @@ func reset_state(center_x: float, start_y: float) -> void:
 	has_shield = false
 	magnet_active = false
 	invulnerable_time = 0.0
+	play_min_x = MARGIN
+	play_max_x = maxf(MARGIN + 100.0, get_viewport_rect().size.x - MARGIN)
 	visible = true
 	queue_redraw()
 
@@ -52,9 +56,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
 	if event is InputEventMouseButton and event.pressed:
-		target_x = event.position.x
+		target_x = clampf(event.position.x, play_min_x, play_max_x)
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		target_x = event.position.x
+		target_x = clampf(event.position.x, play_min_x, play_max_x)
 
 
 func _physics_process(delta: float) -> void:
@@ -84,7 +88,7 @@ func _physics_process(delta: float) -> void:
 	axis = clampf(axis, -1.0, 1.0)
 
 	target_x += axis * KEY_SPEED * delta
-	target_x = clampf(target_x, MARGIN, get_viewport_rect().size.x - MARGIN)
+	target_x = clampf(target_x, play_min_x, play_max_x)
 
 	var prev_x := position.x
 	position.x = move_toward(position.x, target_x, SPEED * delta)

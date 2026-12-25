@@ -51,10 +51,13 @@ func _run() -> void:
 	await _wait_frames(1)
 	_check(not game.shop_overlay.visible, "shop close button hides the shop modal")
 
-	# 4. Start button begins single-life run
+	# 4. Start button opens mode submenu -> Infinite mode begins single-life run
 	game.start_button.pressed.emit()
+	await _wait_frames(1)
+	_check(game.mode_overlay.visible and not game.playing, "start button opens the mode submenu")
+	game.infinite_mode_button.pressed.emit()
 	await _wait_frames(2)
-	_check(game.playing and not game.menu_overlay.visible and game.game_hud.visible, "start button begins the game")
+	_check(game.playing and not game.menu_overlay.visible and not game.mode_overlay.visible and game.game_hud.visible, "infinite mode button begins the game")
 	_check(game.score == 0 and game.lives == 1 and game.level == 1, "initial score, single life, and level are set")
 
 	# 5. Timer spawning
@@ -188,6 +191,59 @@ func _run() -> void:
 			saw_heart = true
 			break
 	_check(not saw_heart, "heart pickups no longer spawn with single-life mode")
+
+	# 15. Story mode: submenu -> galaxy briefing with Comandante Nova -> boss fight -> victory & unlock
+	reloaded.start_button.pressed.emit()
+	await _wait_frames(1)
+	_check(reloaded.mode_overlay.visible, "start button opens mode submenu on reloaded game")
+	reloaded.story_mode_button.pressed.emit()
+	await _wait_frames(1)
+	_check(reloaded.galaxy_overlay.visible and reloaded.selected_galaxy == 0, "story mode opens galaxy briefing screen")
+	_check(reloaded.pilot_name_label.text == "COMANDANTE NOVA", "protagonist Comandante Nova appears in briefing")
+
+	var coins_before_boss: int = reloaded.space_coins
+	reloaded.launch_button.pressed.emit()
+	await _wait_frames(2)
+	reloaded.spawn_timer.stop()
+	_check(reloaded.playing and reloaded.game_mode == reloaded.Mode.STORY and reloaded.story_stage == 1 and not reloaded.boss_active, "launch starts story galaxy at level 1 of 10")
+
+	# Complete independent Level 1 (goal = 35) -> unlocks Level 2 on galaxy path map + awards 3 coins
+	for i in 7:
+		reloaded.spawn(StarCatcherObject.Kind.GOLD_STAR, reloaded.player.position)
+		await _wait_frames(4)
+	_check(reloaded.victory_overlay.visible and reloaded.galaxy_stages_unlocked[0] == 2, "completing level 1 independently unlocks level 2 on galaxy map")
+	_check(reloaded.space_coins == coins_before_boss + 3, "completing level 1 awards 3 space coins")
+
+	# Jump to level 10 (boss sector, goal = 22) and reach its goal to trigger the boss presentation
+	coins_before_boss = reloaded.space_coins
+	reloaded.victory_overlay.hide()
+	reloaded.start_story_level(0, 10)
+	reloaded.spawn_timer.stop()
+	await _wait_frames(2)
+	_check(reloaded.story_stage == 10, "can launch level 10 boss sector independently")
+	for i in 5:
+		reloaded.spawn(StarCatcherObject.Kind.GOLD_STAR, reloaded.player.position)
+		await _wait_frames(4)
+	_check(reloaded.boss_active and reloaded.active_boss != null and reloaded.boss_panel.visible and reloaded._boss_intro_banner.visible, "reaching level 10 goal spawns boss with presentation banner and health bar")
+
+	# Wait for boss to arrive and player auto-laser to damage it
+	reloaded.active_boss.arriving = false
+	reloaded.active_boss.position = Vector2(reloaded.player.position.x, 275.0)
+	var hp_before: int = reloaded.active_boss.hp
+	reloaded._fire_player_laser(false)
+	await _wait_frames(60)
+	_check(reloaded.active_boss != null and reloaded.active_boss.hp < hp_before, "player laser damages the boss")
+
+	# Defeat boss -> explosion -> victory overlay -> galaxy II unlocked + coin reward saved
+	reloaded.active_boss.take_damage(reloaded.active_boss.hp)
+	_check(reloaded._boss_dying and not reloaded.boss_active and not reloaded.boss_panel.visible, "defeating boss triggers boss death sequence")
+	await _wait_frames(62)
+	_check(reloaded.victory_overlay.visible and reloaded.story_unlocked == 2 and reloaded.story_cleared == 1, "victory screen shows and unlocks galaxy II")
+	_check(reloaded.space_coins == coins_before_boss + 12, "defeating galaxy I boss awards 12 space coins")
+
+	var cfg_story := ConfigFile.new()
+	cfg_story.load(TEST_SAVE)
+	_check(cfg_story.get_value("story", "unlocked", 1) == 2 and cfg_story.get_value("story", "cleared", 0) == 1, "story progress persists in save file")
 
 	DirAccess.remove_absolute(TEST_SAVE)
 	reloaded.queue_free()

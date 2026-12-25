@@ -1,9 +1,11 @@
 extends Node2D
 ## Runs Star Catcher: menu, guide & skins shop modals, single-life gameplay, rare space coins, combos, power-ups, pause, and records.
 
-enum State { MENU, PLAYING, PAUSED, GAME_OVER }
+enum State { MENU, PLAYING, PAUSED, GAME_OVER, VICTORY }
+enum Mode { INFINITE, STORY }
 
 const FALLING_OBJECT := preload("res://examples/star_catcher/falling_object.tscn")
+const BOSS_SCENE := preload("res://examples/star_catcher/boss.tscn")
 
 const MAX_LIVES := 1
 const POINTS_PER_LEVEL := 25
@@ -17,10 +19,45 @@ const MAGNET_PULL_SPEED := 720.0
 const SLOW_MO_DURATION := 5.0
 const SLOW_MO_FACTOR := 0.50
 const DEATH_DELAY := 0.72
+const BOSS_DEATH_DELAY := 0.85
+const LASER_FIRE_INTERVAL := 0.26
 
 var save_path := "user://record.cfg"
 var state := State.MENU
+var game_mode := Mode.INFINITE
 var playing := false
+
+# Story mode state
+var story_unlocked := 1
+var story_cleared := 0
+var galaxy_stages_unlocked: Array[int] = [1, 1, 1, 1]
+var selected_galaxy := 0
+var selected_stage := 1
+var story_stage := 1
+var story_progress := 0
+var story_goal := 35
+var story_mechanic := "normal"
+var boss_active := false
+var active_boss: StarCatcherBoss
+var _boss_dying := false
+var _boss_death_timer := 0.0
+var _laser_cooldown := 0.0
+var _boss_reward_coins := 0
+var _victory_unlocked_next := false
+var _victory_is_stage := false
+var _briefing_portrait: StarCatcherPilotPortrait
+var _victory_portrait: StarCatcherPilotPortrait
+var _galaxy_buttons: Array[Button] = []
+var _galaxy_map: StarCatcherGalaxyMap
+var _hazard_layer: StarCatcherHazardLayer
+var _stage_banner: PanelContainer
+var _stage_banner_title: Label
+var _stage_banner_sub: Label
+var _stage_banner_timer := 0.0
+var _boss_intro_banner: PanelContainer
+var _boss_intro_title: Label
+var _boss_intro_sub: Label
+var _boss_intro_timer := 0.0
 
 # Current run stats
 var score := 0
@@ -62,6 +99,7 @@ var _death_timer := 0.0
 
 @onready var background: StarCatcherBackground = $Background
 @onready var objects: Node2D = $Objects
+@onready var lasers: Node2D = $Lasers
 @onready var player: StarCatcherPlayer = $Player
 @onready var effects: StarCatcherEffects = $Effects
 @onready var audio: StarCatcherAudio = $Audio
@@ -84,6 +122,44 @@ var _death_timer := 0.0
 @onready var magnet_bar: ProgressBar = $HUD/GameHUD/PowerUpBar/MagnetBadge/VBox/Bar
 @onready var slow_badge: PanelContainer = $HUD/GameHUD/PowerUpBar/SlowBadge
 @onready var slow_bar: ProgressBar = $HUD/GameHUD/PowerUpBar/SlowBadge/VBox/Bar
+@onready var boss_panel: PanelContainer = $HUD/GameHUD/BossPanel
+@onready var boss_name_label: Label = $HUD/GameHUD/BossPanel/VBox/HeaderRow/BossNameLabel
+@onready var boss_hp_label: Label = $HUD/GameHUD/BossPanel/VBox/HeaderRow/BossHpLabel
+@onready var boss_hp_bar: ProgressBar = $HUD/GameHUD/BossPanel/VBox/BossHpBar
+
+# Mode Submenu Overlay
+@onready var mode_overlay: ColorRect = $HUD/ModeOverlay
+@onready var mode_card: PanelContainer = $HUD/ModeOverlay/ModeCard
+@onready var mode_title: Label = $HUD/ModeOverlay/ModeCard/VBox/ModeTitle
+@onready var story_mode_button: Button = $HUD/ModeOverlay/ModeCard/VBox/StoryModeButton
+@onready var story_mode_sub: Label = $HUD/ModeOverlay/ModeCard/VBox/StoryModeSub
+@onready var infinite_mode_button: Button = $HUD/ModeOverlay/ModeCard/VBox/InfiniteModeButton
+@onready var infinite_mode_sub: Label = $HUD/ModeOverlay/ModeCard/VBox/InfiniteModeSub
+@onready var mode_back_button: Button = $HUD/ModeOverlay/ModeCard/VBox/ModeBackButton
+
+# Galaxy Selector & Briefing Overlay
+@onready var galaxy_overlay: ColorRect = $HUD/GalaxyOverlay
+@onready var galaxy_card: PanelContainer = $HUD/GalaxyOverlay/GalaxyCard
+@onready var galaxy_roman: Label = $HUD/GalaxyOverlay/GalaxyCard/VBox/GalaxyRoman
+@onready var galaxy_name: Label = $HUD/GalaxyOverlay/GalaxyCard/VBox/GalaxyName
+@onready var galaxy_selector_row: HBoxContainer = $HUD/GalaxyOverlay/GalaxyCard/VBox/SelectorRow
+@onready var briefing_box: PanelContainer = $HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox
+@onready var briefing_portrait_holder: CenterContainer = $HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row/PortraitHolder
+@onready var pilot_name_label: Label = $HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row/DialogVBox/PilotName
+@onready var briefing_text: Label = $HUD/GalaxyOverlay/GalaxyCard/VBox/BriefingBox/Row/DialogVBox/BriefingText
+@onready var galaxy_meta: Label = $HUD/GalaxyOverlay/GalaxyCard/VBox/GalaxyMeta
+@onready var launch_button: Button = $HUD/GalaxyOverlay/GalaxyCard/VBox/LaunchButton
+@onready var galaxy_back_button: Button = $HUD/GalaxyOverlay/GalaxyCard/VBox/GalaxyBackButton
+
+# Victory Overlay
+@onready var victory_overlay: ColorRect = $HUD/VictoryOverlay
+@onready var victory_card: PanelContainer = $HUD/VictoryOverlay/VictoryCard
+@onready var victory_title: Label = $HUD/VictoryOverlay/VictoryCard/VBox/VictoryTitle
+@onready var victory_portrait_holder: CenterContainer = $HUD/VictoryOverlay/VictoryCard/VBox/PortraitHolder
+@onready var victory_message: Label = $HUD/VictoryOverlay/VictoryCard/VBox/VictoryMessage
+@onready var victory_stats: Label = $HUD/VictoryOverlay/VictoryCard/VBox/VictoryStats
+@onready var next_galaxy_button: Button = $HUD/VictoryOverlay/VictoryCard/VBox/NextGalaxyButton
+@onready var victory_menu_button: Button = $HUD/VictoryOverlay/VictoryCard/VBox/VictoryMenuButton
 
 # Menu Overlay
 @onready var menu_overlay: Control = $HUD/MenuOverlay
@@ -147,6 +223,8 @@ func _ready() -> void:
 	_load_data()
 	_apply_styles()
 	_add_coin_icons()
+	_setup_story_ui()
+	_setup_story_overlays()
 	_populate_guide()
 	_rebuild_shop()
 	player.set_skin(equipped_skin)
@@ -156,7 +234,40 @@ func _ready() -> void:
 
 	start_button.pressed.connect(func() -> void:
 		audio.play_sfx("click")
-		start_game()
+		open_mode_menu()
+	)
+	story_mode_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		open_galaxy_select()
+	)
+	infinite_mode_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		start_infinite()
+	)
+	mode_back_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		close_mode_menu()
+	)
+	launch_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		start_story_level(selected_galaxy, selected_stage)
+	)
+	galaxy_back_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		galaxy_overlay.hide()
+		open_mode_menu()
+	)
+	next_galaxy_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		_on_next_galaxy_pressed()
+	)
+	victory_menu_button.pressed.connect(func() -> void:
+		audio.play_sfx("click")
+		if _victory_is_stage and game_mode == Mode.STORY:
+			victory_overlay.hide()
+			open_galaxy_select()
+		else:
+			show_menu()
 	)
 	shop_button.pressed.connect(func() -> void:
 		audio.play_sfx("click")
@@ -207,75 +318,115 @@ func _ready() -> void:
 
 
 func _apply_styles() -> void:
-	# Panels
-	top_bar.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.05, 0.08, 0.20, 0.80), Color(0.31, 0.76, 0.97, 0.42), 20, 2, 14))
-	record_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.07, 0.11, 0.26, 0.86), Color(1.0, 0.84, 0.29, 0.55), 24, 2, 22))
-	menu_coins_pill.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.18, 0.08, 0.30, 0.88), Color("c084fc"), 18, 2, 10))
-	shop_coins_pill.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.18, 0.08, 0.30, 0.92), Color("c084fc"), 16, 2, 8))
-	guide_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.06, 0.09, 0.23, 0.96), Color(0.31, 0.76, 0.97, 0.65), 26, 2, 24))
-	shop_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.06, 0.09, 0.23, 0.96), Color(0.75, 0.52, 0.99, 0.65), 26, 2, 24))
-	pause_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.06, 0.09, 0.23, 0.95), Color(0.31, 0.76, 0.97, 0.65), 26, 2, 28))
-	game_over_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.06, 0.09, 0.23, 0.95), Color(1.0, 0.84, 0.29, 0.52), 26, 2, 28))
-	new_record_banner.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.95, 0.65, 0.08, 0.28), Color("ffd54a"), 14, 2, 8))
+	# Brushed-metal bulkhead panels
+	top_bar.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("162038"), Color("7dd3fc"), 14, 0.90))
+	record_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("1a223b"), Color("ffe81f"), 22, 0.92))
+	menu_coins_pill.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("26173d"), Color("c084fc"), 10, 0.94))
+	shop_coins_pill.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("26173d"), Color("c084fc"), 8, 0.96))
+	guide_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("141d33"), Color("7dd3fc"), 24, 0.96))
+	shop_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("161830"), Color("c084fc"), 24, 0.96))
+	pause_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("141d33"), Color("7dd3fc"), 26, 0.96))
+	game_over_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("191c31"), Color("ffe81f"), 26, 0.96))
+	mode_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("151d34"), Color("ffe81f"), 26, 0.96))
+	galaxy_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("151d34"), Color("38bdf8"), 24, 0.96))
+	briefing_box.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.06, 0.10, 0.22, 0.90), Color(0.31, 0.76, 0.97, 0.45), 14, 2, 12))
+	victory_card.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("181d34"), Color("ffe81f"), 26, 0.97))
+	boss_panel.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("281018"), Color("ff5252"), 10, 0.92))
+	new_record_banner.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.95, 0.72, 0.06, 0.25), Color("ffe81f"), 10, 2, 8))
 
 	# Power-up badges
-	shield_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.05, 0.25, 0.38, 0.88), Color("38bdf8"), 12, 2, 8))
-	magnet_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.22, 0.11, 0.38, 0.88), Color("c084fc"), 12, 2, 8))
-	slow_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.05, 0.28, 0.20, 0.88), Color("34d399"), 12, 2, 8))
+	shield_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.05, 0.25, 0.38, 0.90), Color("38bdf8"), 8, 2, 8))
+	magnet_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.22, 0.11, 0.38, 0.90), Color("c084fc"), 8, 2, 8))
+	slow_badge.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_panel(Color(0.05, 0.28, 0.20, 0.90), Color("34d399"), 8, 2, 8))
+	StarCatcherUIStyle.style_heading_label($HUD/GameHUD/PowerUpBar/ShieldBadge/Label, Color("bae6fd"), 2)
+	StarCatcherUIStyle.style_heading_label($HUD/GameHUD/PowerUpBar/MagnetBadge/VBox/Label, Color("f0abfc"), 2)
+	StarCatcherUIStyle.style_heading_label($HUD/GameHUD/PowerUpBar/SlowBadge/VBox/Label, Color("a7f3d0"), 2)
 
 	# Progress bars
 	StarCatcherUIStyle.style_progress_bar(level_progress, Color("38bdf8"))
 	StarCatcherUIStyle.style_progress_bar(magnet_bar, Color("c084fc"))
 	StarCatcherUIStyle.style_progress_bar(slow_bar, Color("34d399"))
+	StarCatcherUIStyle.style_progress_bar(boss_hp_bar, Color("ef4444"), Color(0.12, 0.04, 0.08, 0.95))
 
-	# Buttons
-	StarCatcherUIStyle.make_button_styles(start_button, Color("16a34a"), Color("86efac"), 24, 3)
-	StarCatcherUIStyle.make_button_styles(shop_button, Color("7e22ce"), Color("d8b4fe"), 20, 2)
-	StarCatcherUIStyle.make_button_styles(guide_button, Color("0284c7"), Color("7dd3fc"), 38, 3)
-	for style_name in ["normal", "hover", "pressed", "focus"]:
-		var sb := guide_button.get_theme_stylebox(style_name) as StyleBoxFlat
-		if sb != null:
-			sb.set_content_margin_all(0)
-	StarCatcherUIStyle.make_button_styles(guide_close_button, Color("0284c7"), Color("7dd3fc"), 18, 2)
-	StarCatcherUIStyle.make_button_styles(shop_close_button, Color(0.22, 0.26, 0.42), Color(0.55, 0.62, 0.82), 18, 2)
-	StarCatcherUIStyle.make_button_styles(restart_button, Color("16a34a"), Color("86efac"), 22, 3)
-	StarCatcherUIStyle.make_button_styles(resume_button, Color("16a34a"), Color("86efac"), 20, 2)
-	StarCatcherUIStyle.make_button_styles(pause_restart_button, Color("0284c7"), Color("7dd3fc"), 18, 2)
-	StarCatcherUIStyle.make_button_styles(pause_menu_button, Color(0.20, 0.26, 0.42), Color(0.46, 0.56, 0.78), 18, 2)
-	StarCatcherUIStyle.make_button_styles(go_menu_button, Color(0.20, 0.26, 0.42), Color(0.46, 0.56, 0.78), 18, 2)
-	StarCatcherUIStyle.make_button_styles(pause_button, Color(0.14, 0.20, 0.36, 0.9), Color(0.45, 0.74, 0.98, 0.65), 12, 2)
-	StarCatcherUIStyle.make_button_styles(sound_button, Color(0.14, 0.20, 0.36, 0.9), Color(0.45, 0.74, 0.98, 0.65), 12, 2)
-	StarCatcherUIStyle.make_button_styles(menu_sound_button, Color(0.11, 0.16, 0.32, 0.88), Color(0.45, 0.74, 0.98, 0.55), 16, 2)
+	# Riveted metal plate buttons
+	StarCatcherUIStyle.make_button_styles(start_button, Color("16a34a"), Color("86efac"))
+	StarCatcherUIStyle.make_button_styles(story_mode_button, Color("0284c7"), Color("7dd3fc"))
+	StarCatcherUIStyle.make_button_styles(infinite_mode_button, Color("d97706"), Color("ffe81f"))
+	StarCatcherUIStyle.make_button_styles(mode_back_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(launch_button, Color("16a34a"), Color("86efac"))
+	StarCatcherUIStyle.make_button_styles(galaxy_back_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(next_galaxy_button, Color("16a34a"), Color("86efac"))
+	StarCatcherUIStyle.make_button_styles(victory_menu_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(shop_button, Color("7e22ce"), Color("d8b4fe"))
+	StarCatcherUIStyle.make_round_metal_button_styles(guide_button, Color("0284c7"), Color("7dd3fc"), 76)
+	StarCatcherUIStyle.make_button_styles(guide_close_button, Color("0284c7"), Color("7dd3fc"))
+	StarCatcherUIStyle.make_button_styles(shop_close_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(restart_button, Color("16a34a"), Color("86efac"))
+	StarCatcherUIStyle.make_button_styles(resume_button, Color("16a34a"), Color("86efac"))
+	StarCatcherUIStyle.make_button_styles(pause_restart_button, Color("0284c7"), Color("7dd3fc"))
+	StarCatcherUIStyle.make_button_styles(pause_menu_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(go_menu_button, Color("475569"), Color("94a3b8"))
+	StarCatcherUIStyle.make_button_styles(pause_button, Color("334155"), Color("7dd3fc"))
+	StarCatcherUIStyle.make_button_styles(sound_button, Color("334155"), Color("7dd3fc"))
+	StarCatcherUIStyle.make_button_styles(menu_sound_button, Color("334155"), Color("7dd3fc"))
 
-	# Colors
-	menu_title.add_theme_color_override("font_color", Color("ffd54a"))
-	menu_title.add_theme_color_override("font_shadow_color", Color(0.95, 0.55, 0.05, 0.55))
-	menu_title.add_theme_constant_override("shadow_offset_y", 5)
-	menu_subtitle.add_theme_color_override("font_color", Color("bae6fd"))
-	menu_best_value.add_theme_color_override("font_color", Color("ffd54a"))
-	menu_stats_label.add_theme_color_override("font_color", Color("cbd5e1"))
-	controls_hint.add_theme_color_override("font_color", Color("94a3b8"))
-	menu_coins_label.add_theme_color_override("font_color", Color("f5d0fe"))
-	hud_coins_label.add_theme_color_override("font_color", Color("f5d0fe"))
-	shop_coins_label.add_theme_color_override("font_color", Color("f5d0fe"))
+	# Star Wars-inspired typography & colors
+	StarCatcherUIStyle.style_title_label(menu_title, StarCatcherUIStyle.STAR_WARS_YELLOW, 9)
+	StarCatcherUIStyle.style_body_label(menu_subtitle, Color("bae6fd"), true)
+	StarCatcherUIStyle.style_heading_label($HUD/MenuOverlay/CenterVBox/RecordCard/VBox/RecordTitle, Color("e2e8f0"), 2)
+	StarCatcherUIStyle.style_title_label(menu_best_value, StarCatcherUIStyle.STAR_WARS_YELLOW, 6)
+	StarCatcherUIStyle.style_body_label(menu_stats_label, Color("cbd5e1"), false)
+	StarCatcherUIStyle.style_body_label(controls_hint, Color("94a3b8"), false)
 
-	guide_title.add_theme_color_override("font_color", Color("7dd3fc"))
-	shop_title.add_theme_color_override("font_color", Color("e9d5ff"))
-	shop_hint.add_theme_color_override("font_color", Color("cbd5e1"))
+	StarCatcherUIStyle.style_heading_label(menu_coins_label, Color("f5d0fe"), 2)
+	StarCatcherUIStyle.style_heading_label(hud_coins_label, Color("f5d0fe"), 2)
+	StarCatcherUIStyle.style_heading_label(shop_coins_label, Color("f5d0fe"), 2)
 
-	score_label.add_theme_color_override("font_color", Color("ffffff"))
-	level_label.add_theme_color_override("font_color", Color("7dd3fc"))
-	combo_label.add_theme_color_override("font_color", Color("ffd54a"))
-	best_label.add_theme_color_override("font_color", Color("ffd54a"))
+	StarCatcherUIStyle.style_heading_label(guide_title, Color("7dd3fc"), 4)
+	StarCatcherUIStyle.style_heading_label(shop_title, Color("e9d5ff"), 4)
+	StarCatcherUIStyle.style_body_label(shop_hint, Color("cbd5e1"), false)
 
-	game_over_title.add_theme_color_override("font_color", Color("fca5a5"))
-	go_best_value.add_theme_color_override("font_color", Color("ffd54a"))
-	go_score_value.add_theme_color_override("font_color", Color("ffffff"))
-	go_coins_value.add_theme_color_override("font_color", Color("e879f9"))
-	go_level_value.add_theme_color_override("font_color", Color("7dd3fc"))
-	go_stars_value.add_theme_color_override("font_color", Color("fde047"))
-	go_combo_value.add_theme_color_override("font_color", Color("c084fc"))
-	$HUD/GameOverOverlay/GameOverCard/VBox/NewRecordBanner/Label.add_theme_color_override("font_color", Color("ffd54a"))
+	StarCatcherUIStyle.style_heading_label(score_label, Color("ffffff"), 3)
+	StarCatcherUIStyle.style_heading_label(level_label, Color("7dd3fc"), 2)
+	StarCatcherUIStyle.style_heading_label(combo_label, StarCatcherUIStyle.STAR_WARS_YELLOW, 3)
+	StarCatcherUIStyle.style_heading_label(best_label, StarCatcherUIStyle.STAR_WARS_YELLOW, 2)
+
+	StarCatcherUIStyle.style_title_label($HUD/PauseOverlay/PauseCard/VBox/PauseTitle, Color("e2e8f0"), 6)
+	StarCatcherUIStyle.style_body_label(pause_stats, Color("cbd5e1"), true)
+
+	StarCatcherUIStyle.style_title_label(game_over_title, Color("fca5a5"), 6)
+	StarCatcherUIStyle.style_heading_label($HUD/GameOverOverlay/GameOverCard/VBox/NewRecordBanner/Label, StarCatcherUIStyle.STAR_WARS_YELLOW, 3)
+
+	for key_path in [
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/ScoreKey",
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/BestKey",
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/CoinsKey",
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/LevelKey",
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/StarsKey",
+		"HUD/GameOverOverlay/GameOverCard/VBox/StatsGrid/ComboKey",
+	]:
+		StarCatcherUIStyle.style_body_label(get_node(key_path), Color("cbd5e1"), true)
+
+	StarCatcherUIStyle.style_heading_label(go_score_value, Color("ffffff"), 3)
+	StarCatcherUIStyle.style_heading_label(go_best_value, StarCatcherUIStyle.STAR_WARS_YELLOW, 3)
+	StarCatcherUIStyle.style_heading_label(go_coins_value, Color("e879f9"), 3)
+	StarCatcherUIStyle.style_heading_label(go_level_value, Color("7dd3fc"), 3)
+	StarCatcherUIStyle.style_heading_label(go_stars_value, Color("fde047"), 3)
+	StarCatcherUIStyle.style_heading_label(go_combo_value, Color("c084fc"), 3)
+
+	StarCatcherUIStyle.style_title_label(mode_title, StarCatcherUIStyle.STAR_WARS_YELLOW, 5)
+	StarCatcherUIStyle.style_body_label(story_mode_sub, Color("bae6fd"), true)
+	StarCatcherUIStyle.style_body_label(infinite_mode_sub, Color("fde047"), true)
+	StarCatcherUIStyle.style_heading_label(galaxy_roman, StarCatcherUIStyle.STAR_WARS_YELLOW, 2)
+	StarCatcherUIStyle.style_title_label(galaxy_name, Color("f8fafc"), 5)
+	StarCatcherUIStyle.style_heading_label(pilot_name_label, Color("7dd3fc"), 2)
+	StarCatcherUIStyle.style_body_label(briefing_text, Color("f1f5f9"), false)
+	StarCatcherUIStyle.style_body_label(galaxy_meta, Color("e879f9"), true)
+	StarCatcherUIStyle.style_title_label(victory_title, StarCatcherUIStyle.STAR_WARS_YELLOW, 6)
+	StarCatcherUIStyle.style_body_label(victory_message, Color("f1f5f9"), true)
+	StarCatcherUIStyle.style_body_label(victory_stats, Color("e879f9"), true)
+	StarCatcherUIStyle.style_heading_label(boss_name_label, Color("fca5a5"), 2)
+	StarCatcherUIStyle.style_heading_label(boss_hp_label, Color("fde047"), 2)
 
 
 func _add_coin_icons() -> void:
@@ -320,14 +471,14 @@ func _populate_guide() -> void:
 
 		var title_lbl := Label.new()
 		title_lbl.text = str(entry["title"])
-		title_lbl.add_theme_font_size_override("font_size", 22)
-		title_lbl.add_theme_color_override("font_color", Color("f8fafc"))
+		title_lbl.add_theme_font_size_override("font_size", 19)
+		StarCatcherUIStyle.style_heading_label(title_lbl, Color("f8fafc"), 2)
 		text_box.add_child(title_lbl)
 
 		var desc_lbl := Label.new()
 		desc_lbl.text = str(entry["desc"])
 		desc_lbl.add_theme_font_size_override("font_size", 17)
-		desc_lbl.add_theme_color_override("font_color", Color("cbd5e1"))
+		StarCatcherUIStyle.style_body_label(desc_lbl, Color("cbd5e1"), false)
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text_box.add_child(desc_lbl)
 
@@ -366,29 +517,29 @@ func _rebuild_shop() -> void:
 
 		var name_lbl := Label.new()
 		name_lbl.text = skin_name
-		name_lbl.add_theme_font_size_override("font_size", 26)
-		name_lbl.add_theme_color_override("font_color", Color("f8fafc"))
+		name_lbl.add_theme_font_size_override("font_size", 21)
+		StarCatcherUIStyle.style_heading_label(name_lbl, Color("f8fafc"), 2)
 		info.add_child(name_lbl)
 
 		var status_lbl := Label.new()
 		if is_equipped:
 			status_lbl.text = "Equipada"
-			status_lbl.add_theme_color_override("font_color", Color("86efac"))
+			StarCatcherUIStyle.style_body_label(status_lbl, Color("86efac"), true)
 		elif is_owned:
 			status_lbl.text = "Desbloqueada"
-			status_lbl.add_theme_color_override("font_color", Color("7dd3fc"))
+			StarCatcherUIStyle.style_body_label(status_lbl, Color("7dd3fc"), true)
 		else:
 			status_lbl.text = "%d monedas" % price
-			status_lbl.add_theme_color_override("font_color", Color("e879f9"))
+			StarCatcherUIStyle.style_body_label(status_lbl, Color("e879f9"), true)
 		status_lbl.add_theme_font_size_override("font_size", 19)
 		info.add_child(status_lbl)
 
 		row.add_child(info)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(168, 60)
+		btn.custom_minimum_size = Vector2(180, 62)
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 21)
+		btn.add_theme_font_size_override("font_size", 18)
 		if is_equipped:
 			btn.text = "EQUIPADA"
 			btn.disabled = true
@@ -473,6 +624,206 @@ func close_shop() -> void:
 	shop_overlay.hide()
 
 
+func _setup_story_overlays() -> void:
+	_hazard_layer = StarCatcherHazardLayer.new()
+	add_child(_hazard_layer)
+	move_child(_hazard_layer, objects.get_index() + 1)
+
+	# Stage identity banner (top-center)
+	_stage_banner = PanelContainer.new()
+	_stage_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_banner.visible = false
+	_stage_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_stage_banner.offset_left = 56.0
+	_stage_banner.offset_right = -56.0
+	_stage_banner.offset_top = 224.0
+	_stage_banner.offset_bottom = 312.0
+	_stage_banner.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("101933"), Color("38bdf8"), 16, 0.92))
+	var s_vbox := VBoxContainer.new()
+	s_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	s_vbox.add_theme_constant_override("separation", 4)
+	_stage_banner_title = Label.new()
+	_stage_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_banner_title.add_theme_font_size_override("font_size", 24)
+	StarCatcherUIStyle.style_title_label(_stage_banner_title, StarCatcherUIStyle.STAR_WARS_YELLOW, 4)
+	_stage_banner_sub = Label.new()
+	_stage_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_banner_sub.add_theme_font_size_override("font_size", 17)
+	StarCatcherUIStyle.style_body_label(_stage_banner_sub, Color("bae6fd"), true)
+	s_vbox.add_child(_stage_banner_title)
+	s_vbox.add_child(_stage_banner_sub)
+	_stage_banner.add_child(s_vbox)
+	game_hud.add_child(_stage_banner)
+
+	# Dramatic Boss Presentation Banner (center)
+	_boss_intro_banner = PanelContainer.new()
+	_boss_intro_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_intro_banner.visible = false
+	_boss_intro_banner.set_anchors_preset(Control.PRESET_CENTER)
+	_boss_intro_banner.offset_left = -290.0
+	_boss_intro_banner.offset_right = 290.0
+	_boss_intro_banner.offset_top = -100.0
+	_boss_intro_banner.offset_bottom = 80.0
+	_boss_intro_banner.add_theme_stylebox_override("panel", StarCatcherUIStyle.make_metal_panel(Color("260b16"), Color("ff5252"), 22, 0.95))
+	var b_vbox := VBoxContainer.new()
+	b_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	b_vbox.add_theme_constant_override("separation", 6)
+	var b_warn := Label.new()
+	b_warn.text = "⚠  ALERTA DE NIVEL 10  ⚠"
+	b_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b_warn.add_theme_font_size_override("font_size", 20)
+	StarCatcherUIStyle.style_heading_label(b_warn, Color("fca5a5"), 3)
+	_boss_intro_title = Label.new()
+	_boss_intro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_intro_title.add_theme_font_size_override("font_size", 36)
+	StarCatcherUIStyle.style_title_label(_boss_intro_title, StarCatcherUIStyle.STAR_WARS_YELLOW, 6)
+	_boss_intro_sub = Label.new()
+	_boss_intro_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_intro_sub.add_theme_font_size_override("font_size", 19)
+	StarCatcherUIStyle.style_body_label(_boss_intro_sub, Color("fecdd3"), true)
+	b_vbox.add_child(b_warn)
+	b_vbox.add_child(_boss_intro_title)
+	b_vbox.add_child(_boss_intro_sub)
+	_boss_intro_banner.add_child(b_vbox)
+	game_hud.add_child(_boss_intro_banner)
+
+
+func _setup_story_ui() -> void:
+	_briefing_portrait = StarCatcherPilotPortrait.new(StarCatcherPilotPortrait.Mood.DETERMINED)
+	_briefing_portrait.custom_minimum_size = Vector2(96, 96)
+	briefing_portrait_holder.add_child(_briefing_portrait)
+
+	_victory_portrait = StarCatcherPilotPortrait.new(StarCatcherPilotPortrait.Mood.VICTORY)
+	_victory_portrait.custom_minimum_size = Vector2(130, 130)
+	victory_portrait_holder.add_child(_victory_portrait)
+
+	_galaxy_map = StarCatcherGalaxyMap.new()
+	var g_vbox := galaxy_card.get_node("VBox") as VBoxContainer
+	g_vbox.add_child(_galaxy_map)
+	g_vbox.move_child(_galaxy_map, briefing_box.get_index())
+	_galaxy_map.level_selected.connect(func(stage: int) -> void:
+		audio.play_sfx("click")
+		select_story_stage(stage)
+	)
+
+	_galaxy_buttons.clear()
+	for i in StarCatcherStory.count():
+		var g := StarCatcherStory.get_galaxy(i)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(96, 56)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.text = str(g["roman"])
+		btn.add_theme_font_size_override("font_size", 22)
+		var idx := i
+		btn.pressed.connect(func() -> void:
+			if idx < story_unlocked:
+				audio.play_sfx("click")
+				select_galaxy(idx)
+			else:
+				audio.play_sfx("error")
+		)
+		galaxy_selector_row.add_child(btn)
+		_galaxy_buttons.append(btn)
+
+
+func open_mode_menu() -> void:
+	guide_overlay.hide()
+	shop_overlay.hide()
+	galaxy_overlay.hide()
+	victory_overlay.hide()
+	story_mode_sub.text = "Galaxias desbloqueadas: %d / %d  •  Jefes finales" % [story_unlocked, StarCatcherStory.count()]
+	infinite_mode_sub.text = "Récord: %d  •  Sin límites" % best
+	mode_overlay.show()
+
+
+func close_mode_menu() -> void:
+	mode_overlay.hide()
+
+
+func open_galaxy_select() -> void:
+	mode_overlay.hide()
+	var default_idx := clampi(story_cleared, 0, StarCatcherStory.count() - 1)
+	if default_idx >= story_unlocked:
+		default_idx = story_unlocked - 1
+	select_galaxy(default_idx)
+	galaxy_overlay.show()
+
+
+func select_galaxy(index: int) -> void:
+	selected_galaxy = clampi(index, 0, StarCatcherStory.count() - 1)
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	galaxy_roman.text = "GALAXIA %s" % str(g["roman"])
+	galaxy_name.text = str(g["name"]).to_upper()
+	_briefing_portrait.set_mood(StarCatcherPilotPortrait.Mood.DETERMINED)
+
+	var max_stage := 10 if selected_galaxy < story_cleared else clampi(galaxy_stages_unlocked[selected_galaxy], 1, 10)
+	select_story_stage(max_stage)
+
+	for i in _galaxy_buttons.size():
+		var btn := _galaxy_buttons[i]
+		var unlocked := i < story_unlocked
+		if i == selected_galaxy:
+			StarCatcherUIStyle.make_button_styles(btn, Color("0284c7"), StarCatcherUIStyle.STAR_WARS_YELLOW)
+		elif i < story_cleared:
+			StarCatcherUIStyle.make_button_styles(btn, Color("16a34a"), Color("86efac"))
+		elif unlocked:
+			StarCatcherUIStyle.make_button_styles(btn, Color("334155"), Color("7dd3fc"))
+		else:
+			StarCatcherUIStyle.make_button_styles(btn, Color("1e293b"), Color("475569"))
+			btn.add_theme_color_override("font_color", Color("64748b"))
+
+	background.set_galaxy_theme(g["bg_top"], g["bg_mid"], g["bg_bot"], g["nebula_1"], g["nebula_2"], g["nebula_3"])
+
+
+func select_story_stage(stage: int) -> void:
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	var unlocked_s := clampi(galaxy_stages_unlocked[selected_galaxy], 1, 10)
+	var is_cleared := selected_galaxy < story_cleared
+	selected_stage = clampi(stage, 1, 10 if is_cleared else unlocked_s)
+	var lvl := StarCatcherStory.get_level(selected_galaxy, selected_stage - 1)
+	var mech := str(lvl["mechanic"])
+	briefing_text.text = "NIVEL %d/10: %s\n%s" % [selected_stage, str(lvl["name"]).to_upper(), str(lvl["desc"])]
+	galaxy_meta.text = "%s  •  Meta: %d pts  •  Jefe: %s (Nv 10)" % [
+		StarCatcherStory.get_mechanic_label(mech),
+		int(lvl["goal"]),
+		str(g["boss_name"]),
+	]
+	launch_button.text = "COMBATIR JEFE (NV 10)" if selected_stage == 10 else "JUGAR NIVEL %d" % selected_stage
+	_galaxy_map.set_map_state(unlocked_s, selected_stage, is_cleared, g["accent"])
+
+
+func start_infinite() -> void:
+	game_mode = Mode.INFINITE
+	background.reset_default_theme()
+	start_game()
+
+
+func start_story_level(index: int, start_stage := -1) -> void:
+	game_mode = Mode.STORY
+	selected_galaxy = clampi(index, 0, StarCatcherStory.count() - 1)
+	if start_stage > 0:
+		selected_stage = clampi(start_stage, 1, StarCatcherStory.get_level_count(selected_galaxy))
+	story_stage = selected_stage
+	story_progress = 0
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	background.set_galaxy_theme(g["bg_top"], g["bg_mid"], g["bg_bot"], g["nebula_1"], g["nebula_2"], g["nebula_3"])
+	start_game()
+	_apply_story_stage(true)
+
+
+func _on_next_galaxy_pressed() -> void:
+	if _victory_is_stage:
+		victory_overlay.hide()
+		start_story_level(selected_galaxy, mini(story_stage + 1, 10))
+	elif _victory_unlocked_next and selected_galaxy + 1 < StarCatcherStory.count():
+		selected_galaxy += 1
+		victory_overlay.hide()
+		open_galaxy_select()
+		select_galaxy(selected_galaxy)
+	else:
+		show_menu()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
@@ -482,6 +833,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif shop_overlay.visible:
 				audio.play_sfx("click")
 				close_shop()
+			elif galaxy_overlay.visible:
+				audio.play_sfx("click")
+				galaxy_overlay.hide()
+				open_mode_menu()
+			elif mode_overlay.visible:
+				audio.play_sfx("click")
+				close_mode_menu()
 			elif state == State.PLAYING or state == State.PAUSED:
 				audio.play_sfx("click")
 				toggle_pause()
@@ -490,7 +848,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				audio.play_sfx("click")
 				toggle_pause()
 		elif event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
-			if (state == State.MENU and not guide_overlay.visible and not shop_overlay.visible) or state == State.GAME_OVER:
+			if (state == State.MENU and not guide_overlay.visible and not shop_overlay.visible and not mode_overlay.visible and not galaxy_overlay.visible):
+				audio.play_sfx("click")
+				open_mode_menu()
+			elif state == State.GAME_OVER:
 				audio.play_sfx("click")
 				start_game()
 		elif event.keycode == KEY_M:
@@ -516,10 +877,29 @@ func _process(delta: float) -> void:
 			_end_game()
 		return
 
+	if _boss_dying:
+		_boss_death_timer -= delta
+		background.speed_multiplier = 0.35
+		background.paused_motion = false
+		if _boss_death_timer <= 0.0:
+			_boss_dying = false
+			_show_story_victory()
+		return
+
 	if state == State.PLAYING:
-		var base_bg_speed := 1.0 + float(level - 1) * 0.25
+		var effective_level := story_stage if game_mode == Mode.STORY else level
+		var base_bg_speed := 1.0 + float(effective_level - 1) * 0.16
 		background.speed_multiplier = base_bg_speed * (0.42 if slow_time > 0.0 else 1.0)
 		background.paused_motion = false
+
+		if _stage_banner_timer > 0.0:
+			_stage_banner_timer -= delta
+			if _stage_banner_timer <= 0.0:
+				_stage_banner.hide()
+		if _boss_intro_timer > 0.0:
+			_boss_intro_timer -= delta
+			if _boss_intro_timer <= 0.0:
+				_boss_intro_banner.hide()
 	elif state == State.PAUSED:
 		background.paused_motion = true
 	else:
@@ -558,6 +938,13 @@ func _physics_process(delta: float) -> void:
 
 	shield_badge.visible = player.has_shield
 
+	# Auto-fire laser upward while fighting a boss in Story mode
+	if boss_active and active_boss != null and active_boss.active and not active_boss.arriving:
+		_laser_cooldown -= delta
+		if _laser_cooldown <= 0.0:
+			_laser_cooldown = LASER_FIRE_INTERVAL
+			_fire_player_laser(false)
+
 	for child in objects.get_children():
 		var obj := child as StarCatcherObject
 		if obj == null or obj.is_queued_for_deletion():
@@ -569,6 +956,11 @@ func _physics_process(delta: float) -> void:
 			if dist < MAGNET_RANGE and dist > 1.0:
 				obj.position += to_player.normalized() * MAGNET_PULL_SPEED * delta
 
+	# Move power-up bar slightly lower when BossPanel is visible
+	var bar_top := 234.0 if boss_panel.visible else 160.0
+	$HUD/GameHUD/PowerUpBar.offset_top = bar_top
+	$HUD/GameHUD/PowerUpBar.offset_bottom = bar_top + 46.0
+
 
 func show_menu() -> void:
 	state = State.MENU
@@ -576,15 +968,25 @@ func show_menu() -> void:
 	spawn_timer.stop()
 	spawn_timer.paused = false
 	_clear_objects()
+	_clear_lasers()
+	_clear_boss()
 	effects.clear_all()
+	_hazard_layer.reset_hazards()
 	_pending_arc_positions.clear()
+	_stage_banner.hide()
+	_boss_intro_banner.hide()
+	_stage_banner_timer = 0.0
+	_boss_intro_timer = 0.0
 
 	magnet_time = 0.0
 	slow_time = 0.0
 	_dying = false
 	_death_timer = 0.0
+	_boss_dying = false
+	_boss_death_timer = 0.0
 	_shake_strength = 0.0
 	position = Vector2.ZERO
+	background.reset_default_theme()
 
 	_viewport_size = get_viewport_rect().size
 	player.set_skin(equipped_skin)
@@ -593,8 +995,12 @@ func show_menu() -> void:
 	player.idle_mode = true
 
 	game_hud.hide()
+	boss_panel.hide()
 	pause_overlay.hide()
 	game_over_overlay.hide()
+	victory_overlay.hide()
+	mode_overlay.hide()
+	galaxy_overlay.hide()
 	guide_overlay.hide()
 	shop_overlay.hide()
 	menu_overlay.show()
@@ -604,14 +1010,28 @@ func show_menu() -> void:
 
 func start_game() -> void:
 	_clear_objects()
+	_clear_lasers()
+	_clear_boss()
 	effects.clear_all()
+	_hazard_layer.reset_hazards()
 	_pending_arc_positions.clear()
+	_stage_banner.hide()
+	_boss_intro_banner.hide()
+	_stage_banner_timer = 0.0
+	_boss_intro_timer = 0.0
 
 	score = 0
 	lives = MAX_LIVES
 	level = 1
 	stars_caught = 0
 	run_coins = 0
+	if game_mode == Mode.STORY:
+		story_stage = clampi(selected_stage, 1, 10)
+		story_progress = 0
+	else:
+		story_stage = 1
+		story_progress = 0
+		story_mechanic = "normal"
 	combo_count = 0
 	combo_multiplier = 1
 	max_run_combo = 1
@@ -619,10 +1039,13 @@ func start_game() -> void:
 	previous_best = best
 	magnet_time = 0.0
 	slow_time = 0.0
+	_laser_cooldown = 0.15
 	_last_rock_x = -999.0
 	_spawn_arc_cooldown = 7
 	_dying = false
 	_death_timer = 0.0
+	_boss_dying = false
+	_boss_death_timer = 0.0
 	_shake_strength = 0.0
 	position = Vector2.ZERO
 
@@ -636,10 +1059,14 @@ func start_game() -> void:
 	player.active = true
 
 	menu_overlay.hide()
+	mode_overlay.hide()
+	galaxy_overlay.hide()
+	victory_overlay.hide()
 	guide_overlay.hide()
 	shop_overlay.hide()
 	pause_overlay.hide()
 	game_over_overlay.hide()
+	boss_panel.hide()
 	game_hud.show()
 
 	shield_badge.visible = false
@@ -648,8 +1075,41 @@ func start_game() -> void:
 
 	_update_hud()
 	_update_coins_ui()
+	if game_mode == Mode.STORY:
+		_apply_story_stage(true)
 	spawn_timer.paused = false
 	spawn_timer.start(START_INTERVAL)
+
+
+func _apply_story_stage(show_banner := true) -> void:
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	var lvl_data := StarCatcherStory.get_level(selected_galaxy, story_stage - 1)
+	story_goal = int(lvl_data["goal"])
+	story_mechanic = str(lvl_data["mechanic"])
+	var vw := get_viewport_rect().size.x
+
+	_hazard_layer.accent_color = g["accent"]
+	_hazard_layer.narrow_target = 1.0 if story_mechanic == "narrow" else 0.0
+	_hazard_layer.fog_target = 1.0 if story_mechanic == "fog" else 0.0
+	_hazard_layer.no_shield_active = (story_mechanic == "no_shield")
+
+	if story_mechanic == "narrow":
+		var wall := StarCatcherHazardLayer.NARROW_WALL_WIDTH + 34.0
+		player.play_min_x = wall
+		player.play_max_x = vw - wall
+		player.target_x = clampf(player.target_x, player.play_min_x, player.play_max_x)
+	else:
+		player.play_min_x = StarCatcherPlayer.MARGIN
+		player.play_max_x = vw - StarCatcherPlayer.MARGIN
+
+	if show_banner:
+		var total_lvls := StarCatcherStory.get_level_count(selected_galaxy)
+		_stage_banner_title.text = "NIVEL %d/%d — %s" % [story_stage, total_lvls, str(lvl_data["name"]).to_upper()]
+		_stage_banner_sub.text = "%s • %s" % [StarCatcherStory.get_mechanic_label(story_mechanic), str(lvl_data["desc"])]
+		_stage_banner.show()
+		_stage_banner_timer = 2.8
+
+	_update_hud()
 
 
 func toggle_pause() -> void:
@@ -659,6 +1119,8 @@ func toggle_pause() -> void:
 		player.active = false
 		spawn_timer.paused = true
 		_set_objects_paused(true)
+		if active_boss != null:
+			active_boss.motion_paused = true
 		pause_stats.text = "Puntos: %d  •  Récord: %d  •  Nivel: %d" % [score, maxi(best, score), level]
 		pause_overlay.show()
 	elif state == State.PAUSED:
@@ -667,6 +1129,8 @@ func toggle_pause() -> void:
 		player.active = true
 		spawn_timer.paused = false
 		_set_objects_paused(false)
+		if active_boss != null:
+			active_boss.motion_paused = false
 		pause_overlay.hide()
 
 
@@ -683,20 +1147,36 @@ func spawn(kind: StarCatcherObject.Kind, at: Vector2) -> StarCatcherObject:
 	var object: StarCatcherObject = FALLING_OBJECT.instantiate()
 	object.kind = kind
 	object.position = at
-	var fall_speed := minf(BASE_FALL_SPEED + float(score) * 7.5 + float(level - 1) * 28.0, MAX_FALL_SPEED)
+	var eff_level := story_stage if game_mode == Mode.STORY else level
+	var fall_speed := minf(BASE_FALL_SPEED + float(score) * 4.5 + float(eff_level - 1) * 24.0, MAX_FALL_SPEED)
+	if game_mode == Mode.STORY:
+		if story_mechanic == "meteor_rain":
+			fall_speed *= 1.16
+		elif story_mechanic == "fast_wind":
+			fall_speed *= 1.08
+		elif story_mechanic == "hyper_speed":
+			fall_speed *= 1.30
+		elif story_mechanic == "gold_rush":
+			fall_speed *= 1.10
 	if kind == StarCatcherObject.Kind.ROCK:
 		object.rock_scale = randf_range(0.88, 1.18)
 		object.speed = fall_speed * randf_range(0.95, 1.12)
-		if level >= 3 and randf() < 0.35:
+		if game_mode == Mode.STORY and story_mechanic == "fast_wind":
+			object.horizontal_speed = randf_range(-135.0, 135.0)
+		elif eff_level >= 3 and randf() < 0.35:
 			object.horizontal_speed = randf_range(-95.0, 95.0)
 	elif kind == StarCatcherObject.Kind.GOLD_STAR:
 		object.speed = fall_speed * 1.12
+		if game_mode == Mode.STORY and story_mechanic == "fast_wind":
+			object.horizontal_speed = randf_range(-95.0, 95.0)
 	elif kind == StarCatcherObject.Kind.SPACE_COIN:
 		object.speed = minf(fall_speed * 0.85, 560.0)
 	elif object.is_powerup():
 		object.speed = minf(fall_speed * 0.78, 520.0)
 	else:
 		object.speed = fall_speed
+		if game_mode == Mode.STORY and story_mechanic == "fast_wind":
+			object.horizontal_speed = randf_range(-85.0, 85.0)
 	object.missed.connect(_on_object_missed)
 	objects.add_child(object)
 	return object
@@ -707,64 +1187,94 @@ func _on_spawn_timer_timeout() -> void:
 		return
 
 	var vw := get_viewport_rect().size.x
+	var min_x := player.play_min_x if (game_mode == Mode.STORY and story_mechanic == "narrow") else 62.0
+	var max_x := player.play_max_x if (game_mode == Mode.STORY and story_mechanic == "narrow") else (vw - 62.0)
+
+	# During boss fights only drop occasional shields or rare coins
+	if boss_active:
+		var r := randf()
+		if r < 0.08:
+			spawn(StarCatcherObject.Kind.SPACE_COIN, Vector2(randf_range(72.0, vw - 72.0), -60.0))
+		elif r < 0.34 and not player.has_shield:
+			spawn(StarCatcherObject.Kind.SHIELD, Vector2(randf_range(72.0, vw - 72.0), -60.0))
+		spawn_timer.wait_time = 2.6
+		return
 
 	if not _pending_arc_positions.is_empty():
 		var pos: Vector2 = _pending_arc_positions.pop_front()
 		spawn(StarCatcherObject.Kind.STAR, pos)
-		spawn_timer.wait_time = 0.24
+		spawn_timer.wait_time = 0.22 if (game_mode == Mode.STORY and story_mechanic == "bonus_stars") else 0.24
 		return
 
 	_spawn_arc_cooldown -= 1
-	if _spawn_arc_cooldown <= 0 and randf() < 0.48:
-		_spawn_arc_cooldown = randi_range(9, 14)
-		var start_x := randf_range(120.0, vw - 120.0)
+	var arc_chance := 0.78 if (game_mode == Mode.STORY and story_mechanic == "bonus_stars") else 0.48
+	if _spawn_arc_cooldown <= 0 and randf() < arc_chance:
+		_spawn_arc_cooldown = randi_range(4, 7) if (game_mode == Mode.STORY and story_mechanic == "bonus_stars") else randi_range(9, 14)
+		var start_x := randf_range(min_x + 24.0, max_x - 24.0)
 		var dir := 1.0 if start_x < vw * 0.5 else -1.0
 		_pending_arc_positions = [
-			Vector2(clampf(start_x + dir * 78.0, 64.0, vw - 64.0), -60.0),
-			Vector2(clampf(start_x + dir * 156.0, 64.0, vw - 64.0), -60.0),
+			Vector2(clampf(start_x + dir * 72.0, min_x, max_x), -60.0),
+			Vector2(clampf(start_x + dir * 144.0, min_x, max_x), -60.0),
 		]
 		spawn(StarCatcherObject.Kind.STAR, Vector2(start_x, -60.0))
-		spawn_timer.wait_time = 0.24
+		spawn_timer.wait_time = 0.22
 		return
 
 	var kind := _pick_next_kind()
-	var spawn_x := randf_range(62.0, vw - 62.0)
+	var spawn_x := randf_range(min_x, max_x)
 
 	if kind == StarCatcherObject.Kind.ROCK and _last_rock_x > 0.0:
 		for attempt in 3:
-			if absf(spawn_x - _last_rock_x) < 110.0:
-				spawn_x = randf_range(62.0, vw - 62.0)
+			if absf(spawn_x - _last_rock_x) < 95.0:
+				spawn_x = randf_range(min_x, max_x)
 			else:
 				break
 		_last_rock_x = spawn_x
 
 	spawn(kind, Vector2(spawn_x, -60.0))
 
-	var interval := maxf(START_INTERVAL - float(score) * 0.008 - float(level - 1) * 0.032, MIN_INTERVAL)
+	var eff_level := story_stage if game_mode == Mode.STORY else level
+	var interval := maxf(START_INTERVAL - float(score) * 0.005 - float(eff_level - 1) * 0.028, MIN_INTERVAL)
+	if game_mode == Mode.STORY:
+		if story_mechanic == "bonus_stars":
+			interval *= 0.68
+		elif story_mechanic == "meteor_rain":
+			interval *= 0.78
+		elif story_mechanic == "hyper_speed":
+			interval *= 0.80
 	if slow_time > 0.0:
 		interval *= 1.45
 	spawn_timer.wait_time = interval
 
 
 func _pick_next_kind() -> StarCatcherObject.Kind:
+	if game_mode == Mode.STORY and story_mechanic == "bonus_stars":
+		var b_roll := randf()
+		if b_roll < 0.08:
+			return StarCatcherObject.Kind.SPACE_COIN
+		elif b_roll < 0.32:
+			return StarCatcherObject.Kind.GOLD_STAR
+		return StarCatcherObject.Kind.STAR
+
 	var roll := randf()
-	var rock_chance := minf(0.32 + float(level - 1) * 0.035, 0.50)
+	var eff_level := story_stage if game_mode == Mode.STORY else level
+	var rock_chance := minf(0.32 + float(eff_level - 1) * 0.026, 0.50)
+	if game_mode == Mode.STORY and story_mechanic == "meteor_rain":
+		rock_chance = 0.58
 
 	if roll < rock_chance:
 		return StarCatcherObject.Kind.ROCK
 
 	var pickup_roll := randf()
-	# Rare purple space coin (~2.0% to ~2.7% of all spawned objects)
 	if pickup_roll < 0.04:
 		return StarCatcherObject.Kind.SPACE_COIN
-	# Non-stackable shield: only spawns when player doesn't already have one
-	elif pickup_roll < 0.105 and not player.has_shield:
+	elif pickup_roll < 0.105 and not player.has_shield and not (game_mode == Mode.STORY and story_mechanic == "no_shield"):
 		return StarCatcherObject.Kind.SHIELD
 	elif pickup_roll < 0.165 and magnet_time <= 0.5:
 		return StarCatcherObject.Kind.MAGNET
 	elif pickup_roll < 0.22 and slow_time <= 0.5:
 		return StarCatcherObject.Kind.SLOW_MO
-	elif pickup_roll < 0.34:
+	elif pickup_roll < (0.52 if (game_mode == Mode.STORY and story_mechanic == "gold_rush") else 0.34):
 		return StarCatcherObject.Kind.GOLD_STAR
 
 	return StarCatcherObject.Kind.STAR
@@ -847,7 +1357,182 @@ func _collect_star(hit_pos: Vector2, base_points: int, is_gold: bool) -> void:
 	effects.spawn_burst(hit_pos, col, 18 if is_gold else 10, 90.0, 320.0 if is_gold else 220.0)
 	if is_gold:
 		effects.spawn_ring(hit_pos, col, 86.0)
+		if boss_active and active_boss != null and active_boss.active:
+			_fire_player_laser(true)
+			effects.spawn_text(player.position + Vector2(0, -108), "¡SÚPER LÁSER!", Color("ffe81f"), 24)
+	if game_mode == Mode.STORY and not boss_active:
+		story_progress = mini(story_progress + base_points, story_goal)
 	_add_points(gained, hit_pos, col)
+	if game_mode == Mode.STORY and not boss_active and story_progress >= story_goal:
+		var total_lvls := StarCatcherStory.get_level_count(selected_galaxy)
+		if story_stage < total_lvls:
+			_complete_story_stage()
+		else:
+			_start_boss_fight()
+
+
+func _complete_story_stage() -> void:
+	playing = false
+	player.active = false
+	spawn_timer.stop()
+	_clear_objects()
+	_clear_lasers()
+	_hazard_layer.reset_hazards()
+	_stage_banner.hide()
+	_stage_banner_timer = 0.0
+
+	var first_stage_clear := story_stage >= galaxy_stages_unlocked[selected_galaxy] and selected_galaxy >= story_cleared
+	var reward := 3 if first_stage_clear else 1
+	space_coins += reward
+	run_coins += reward
+	if story_stage >= galaxy_stages_unlocked[selected_galaxy] and story_stage < 10:
+		galaxy_stages_unlocked[selected_galaxy] = story_stage + 1
+	selected_stage = mini(story_stage + 1, 10)
+	_save_data()
+	_update_coins_ui()
+
+	var cur_lvl := StarCatcherStory.get_level(selected_galaxy, story_stage - 1)
+	var next_lvl := StarCatcherStory.get_level(selected_galaxy, story_stage)
+	_victory_is_stage = true
+	state = State.VICTORY
+	victory_title.text = "¡NIVEL %d COMPLETADO!" % story_stage
+	victory_message.text = "%s superado.\nSiguiente: Nivel %d — %s" % [str(cur_lvl["name"]), story_stage + 1, str(next_lvl["name"])]
+	victory_stats.text = "+%d monedas (%d total)  •  Puntos: %d" % [reward, space_coins, score]
+	next_galaxy_button.text = "SIGUIENTE NIVEL (%d)" % (story_stage + 1)
+	victory_menu_button.text = "MAPA DE GALAXIA"
+	_victory_portrait.set_mood(StarCatcherPilotPortrait.Mood.VICTORY)
+	audio.play_sfx("victory")
+	effects.spawn_confetti(Vector2(_viewport_size.x * 0.5, 420.0), 36)
+	game_hud.hide()
+	victory_overlay.show()
+
+
+func _start_boss_fight() -> void:
+	if boss_active:
+		return
+	boss_active = true
+	_pending_arc_positions.clear()
+	_clear_objects()
+	_hazard_layer.reset_hazards()
+	player.play_min_x = StarCatcherPlayer.MARGIN
+	player.play_max_x = get_viewport_rect().size.x - StarCatcherPlayer.MARGIN
+	_stage_banner.hide()
+	_stage_banner_timer = 0.0
+
+	_laser_cooldown = 0.25
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	active_boss = BOSS_SCENE.instantiate() as StarCatcherBoss
+	active_boss.setup(g, get_viewport_rect().size.x)
+	active_boss.hp_changed.connect(_on_boss_hp_changed)
+	active_boss.defeated.connect(_on_boss_defeated)
+	active_boss.fire_requested.connect(_on_boss_fire)
+	add_child(active_boss)
+
+	boss_name_label.text = str(g["boss_name"])
+	boss_hp_bar.max_value = float(active_boss.max_hp)
+	boss_hp_bar.value = float(active_boss.hp)
+	boss_hp_label.text = "%d / %d" % [active_boss.hp, active_boss.max_hp]
+	boss_panel.show()
+
+	# Dramatic boss presentation card
+	_boss_intro_title.text = str(g["boss_name"])
+	_boss_intro_sub.text = str(g.get("boss_subtitle", "JEFE GALÁCTICO"))
+	_boss_intro_banner.show()
+	_boss_intro_timer = 3.2
+
+	audio.play_sfx("boss_warning")
+	effects.flash_screen(Color("ff5252"), 0.34)
+	_shake_strength = 10.0
+	spawn_timer.wait_time = 2.6
+
+
+func _on_boss_hp_changed(current: int, maximum: int) -> void:
+	boss_hp_bar.max_value = float(maximum)
+	boss_hp_bar.value = float(current)
+	boss_hp_label.text = "%d / %d" % [current, maximum]
+
+
+func _on_boss_fire(kind: StarCatcherObject.Kind, origin: Vector2, vx: float, vy: float) -> void:
+	if state != State.PLAYING or not boss_active:
+		return
+	var obj := spawn(kind, origin)
+	obj.speed = vy
+	obj.horizontal_speed = vx
+
+
+func _fire_player_laser(is_super: bool) -> void:
+	var laser := StarCatcherLaser.new()
+	laser.is_super = is_super
+	laser.damage = 3 if is_super else 1
+	laser.color = Color("ffe81f") if is_super else Color("38bdf8")
+	laser.position = player.position + Vector2(0, -56.0)
+	laser.area_entered.connect(func(area: Area2D) -> void:
+		if area == active_boss and active_boss != null and active_boss.active:
+			var hit_p := laser.position
+			var dmg := laser.damage
+			laser.queue_free()
+			effects.spawn_burst(hit_p, laser.color, 10 if is_super else 5, 60.0, 220.0, 6.0)
+			active_boss.take_damage(dmg)
+	)
+	lasers.add_child(laser)
+	audio.play_sfx("super_laser" if is_super else "laser")
+
+
+func _on_boss_defeated(boss: StarCatcherBoss) -> void:
+	boss_active = false
+	playing = false
+	player.active = false
+	spawn_timer.stop()
+	_clear_objects()
+	_clear_lasers()
+	boss_panel.hide()
+
+	var pos := boss.position
+	boss.queue_free()
+	active_boss = null
+
+	_shake_strength = 26.0
+	audio.play_sfx("explosion_8bit", 0.85)
+	effects.flash_screen(Color("ffe81f"), 0.55)
+	effects.spawn_ship_explosion(pos, Color("fb7185"))
+	effects.spawn_ship_explosion(pos + Vector2(-65, -20), Color("ffe81f"))
+	effects.spawn_ship_explosion(pos + Vector2(65, 20), Color("38bdf8"))
+	effects.spawn_confetti(pos, 48)
+
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	var first_clear := selected_galaxy >= story_cleared
+	_boss_reward_coins = int(g["reward_first"]) if first_clear else int(g["reward_repeat"])
+	space_coins += _boss_reward_coins
+	run_coins += _boss_reward_coins
+	_victory_unlocked_next = false
+	if first_clear:
+		story_cleared = selected_galaxy + 1
+		if story_unlocked < StarCatcherStory.count() and story_unlocked <= story_cleared:
+			story_unlocked = story_cleared + 1
+			_victory_unlocked_next = true
+	if score > best and game_mode == Mode.INFINITE:
+		best = score
+	_save_data()
+	_update_coins_ui()
+
+	_boss_dying = true
+	_boss_death_timer = BOSS_DEATH_DELAY
+
+
+func _show_story_victory() -> void:
+	_victory_is_stage = false
+	state = State.VICTORY
+	var g := StarCatcherStory.get_galaxy(selected_galaxy)
+	var is_final := (selected_galaxy == StarCatcherStory.count() - 1)
+	victory_title.text = "¡CAMPAÑA COMPLETA!" if is_final else "¡GALAXIA LIBERADA!"
+	victory_message.text = str(g["victory"])
+	victory_stats.text = "%s derrotado  •  +%d monedas (%d total)" % [str(g["boss_name"]), _boss_reward_coins, space_coins]
+	next_galaxy_button.text = "MENÚ PRINCIPAL" if is_final else "SIGUIENTE GALAXIA"
+	victory_menu_button.text = "MENÚ PRINCIPAL"
+	_victory_portrait.set_mood(StarCatcherPilotPortrait.Mood.VICTORY)
+	audio.play_sfx("victory")
+	game_hud.hide()
+	victory_overlay.show()
 
 
 func _add_points(amount: int, pos: Vector2, col: Color) -> void:
@@ -857,18 +1542,19 @@ func _add_points(amount: int, pos: Vector2, col: Color) -> void:
 		label_text = "+%d (x%d)" % [amount, combo_multiplier]
 	effects.spawn_text(pos - Vector2(0, 18), label_text, col, 28)
 
-	if not new_record_broken and previous_best > 0 and score > previous_best:
-		new_record_broken = true
-		audio.play_sfx("new_record")
-		effects.spawn_text(Vector2(_viewport_size.x * 0.5, 250.0), "¡NUEVO RÉCORD!", Color("ffd54a"), 40)
-		effects.spawn_confetti(Vector2(_viewport_size.x * 0.5, 290.0), 26)
+	if game_mode == Mode.INFINITE:
+		if not new_record_broken and previous_best > 0 and score > previous_best:
+			new_record_broken = true
+			audio.play_sfx("new_record")
+			effects.spawn_text(Vector2(_viewport_size.x * 0.5, 250.0), "¡NUEVO RÉCORD!", Color("ffd54a"), 40)
+			effects.spawn_confetti(Vector2(_viewport_size.x * 0.5, 290.0), 26)
 
-	var new_level := 1 + int(score / POINTS_PER_LEVEL)
-	if new_level > level:
-		level = new_level
-		audio.play_sfx("level_up")
-		effects.flash_screen(Color("38bdf8"), 0.22)
-		effects.spawn_text(Vector2(_viewport_size.x * 0.5, 340.0), "¡NIVEL %d!" % level, Color("7dd3fc"), 44)
+		var new_level := 1 + int(score / POINTS_PER_LEVEL)
+		if new_level > level:
+			level = new_level
+			audio.play_sfx("level_up")
+			effects.flash_screen(Color("38bdf8"), 0.22)
+			effects.spawn_text(Vector2(_viewport_size.x * 0.5, 340.0), "¡NIVEL %d!" % level, Color("7dd3fc"), 44)
 
 	_update_hud()
 
@@ -895,6 +1581,8 @@ func _handle_rock_hit(hit_pos: Vector2) -> void:
 	player.visible = false
 	spawn_timer.stop()
 	_set_objects_paused(true)
+	if active_boss != null:
+		active_boss.motion_paused = true
 	combo_count = 0
 	combo_multiplier = 1
 	_shake_strength = 22.0
@@ -912,11 +1600,14 @@ func _end_game() -> void:
 	player.active = false
 	spawn_timer.stop()
 	spawn_timer.paused = false
+	boss_panel.hide()
+	_clear_lasers()
+	_clear_boss()
 
 	games_played += 1
 	total_stars += stars_caught
 
-	var beat_record := score > best
+	var beat_record := (game_mode == Mode.INFINITE and score > best)
 	if beat_record:
 		best = score
 		new_record_broken = true
@@ -947,12 +1638,21 @@ func _end_game() -> void:
 
 func _update_hud() -> void:
 	score_label.text = "PUNTOS: %d" % score
-	var live_best := maxi(best, score)
-	best_label.text = "¡RÉCORD!: %d" % live_best if new_record_broken else "RÉCORD: %d" % live_best
-	best_label.add_theme_color_override("font_color", Color("fde047") if new_record_broken else Color("ffd54a"))
-	level_label.text = "NIVEL %d" % level
-	level_progress.max_value = POINTS_PER_LEVEL
-	level_progress.value = score % POINTS_PER_LEVEL
+	if game_mode == Mode.STORY:
+		var g := StarCatcherStory.get_galaxy(selected_galaxy)
+		var total_lvls := StarCatcherStory.get_level_count(selected_galaxy)
+		level_label.text = "GALAXIA %s  •  NV %d/%d" % [str(g["roman"]), story_stage, total_lvls]
+		best_label.text = "JEFE" if boss_active else "%d / %d" % [story_progress, story_goal]
+		best_label.add_theme_color_override("font_color", Color("fca5a5") if boss_active else Color("7dd3fc"))
+		level_progress.max_value = story_goal
+		level_progress.value = story_goal if boss_active else story_progress
+	else:
+		var live_best := maxi(best, score)
+		best_label.text = "¡RÉCORD!: %d" % live_best if new_record_broken else "RÉCORD: %d" % live_best
+		best_label.add_theme_color_override("font_color", Color("fde047") if new_record_broken else StarCatcherUIStyle.STAR_WARS_YELLOW)
+		level_label.text = "NIVEL %d" % level
+		level_progress.max_value = POINTS_PER_LEVEL
+		level_progress.value = score % POINTS_PER_LEVEL
 
 	if combo_multiplier > 1:
 		combo_label.visible = true
@@ -985,6 +1685,19 @@ func _clear_objects() -> void:
 		obj.queue_free()
 
 
+func _clear_lasers() -> void:
+	for laser in lasers.get_children():
+		laser.queue_free()
+
+
+func _clear_boss() -> void:
+	boss_active = false
+	if active_boss != null and is_instance_valid(active_boss):
+		active_boss.queue_free()
+	active_boss = null
+	boss_panel.hide()
+
+
 func _set_objects_paused(value: bool) -> void:
 	for child in objects.get_children():
 		var obj := child as StarCatcherObject
@@ -1012,6 +1725,15 @@ func _load_data() -> void:
 			owned_skins.insert(0, "classic")
 		var saved_eq := str(config.get_value("economy", "equipped_skin", "classic"))
 		equipped_skin = saved_eq if owned_skins.has(saved_eq) else "classic"
+		story_unlocked = clampi(int(config.get_value("story", "unlocked", 1)), 1, StarCatcherStory.count())
+		story_cleared = clampi(int(config.get_value("story", "cleared", 0)), 0, StarCatcherStory.count())
+		var saved_stages = config.get_value("story", "galaxy_stages", [1, 1, 1, 1])
+		galaxy_stages_unlocked = [1, 1, 1, 1]
+		if saved_stages is Array:
+			for i in mini(saved_stages.size(), 4):
+				galaxy_stages_unlocked[i] = clampi(int(saved_stages[i]), 1, 10)
+		for i in story_cleared:
+			galaxy_stages_unlocked[i] = 10
 		muted = bool(config.get_value("settings", "muted", false))
 	audio.set_muted(muted)
 
@@ -1026,5 +1748,8 @@ func _save_data() -> void:
 	config.set_value("economy", "space_coins", space_coins)
 	config.set_value("economy", "owned_skins", owned_skins)
 	config.set_value("economy", "equipped_skin", equipped_skin)
+	config.set_value("story", "unlocked", story_unlocked)
+	config.set_value("story", "cleared", story_cleared)
+	config.set_value("story", "galaxy_stages", galaxy_stages_unlocked)
 	config.set_value("settings", "muted", muted)
 	config.save(save_path)
